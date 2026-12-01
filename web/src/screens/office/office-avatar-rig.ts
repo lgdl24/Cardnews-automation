@@ -55,8 +55,10 @@ export function makeOfficeAvatar(asset: GLTF, height: number, outfit: Texture | 
   }
 
   restore(idle);
-  const fit = fitOfficeAsset(scene, height);
   const named = new Map(bones.map((bone) => [bone.name, bone]));
+  const head = named.get('Head');
+  head?.scale.multiplyScalar(1.27);
+  const fit = fitOfficeAsset(scene, height);
   const hips = named.get('Hips')!;
   const worldHips = hips.getWorldPosition(new Vector3());
   worldHips.y = .56 / fit.scale - fit.offset.y;
@@ -107,5 +109,5 @@ export function makeOfficeAvatar(asset: GLTF, height: number, outfit: Texture | 
 
   const desk = bones.map(capture);
   restore(idle);
-  return { scene, fit, bones, idle, desk, typing, mixer, walk, costume };
+  return { scene, fit, bones, idle, desk, typing, mixer, walk, costume, head };
 }

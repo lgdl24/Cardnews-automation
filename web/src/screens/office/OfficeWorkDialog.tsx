@@ -2,6 +2,12 @@ import { useEffect, useId, useRef, type CSSProperties } from 'react';
 import { Icon } from '../../components/Icon';
 import { GlowifResearchHistory } from '../studio/GlowifResearchHistory';
 import { employeeStatusLabel, type Employee } from './office-model';
+import materialsPortrait from './assets/portrait-materials.webp';
+import researchPortrait from './assets/portrait-research.webp';
+import compliancePortrait from './assets/portrait-compliance.webp';
+import productionPortrait from './assets/portrait-production.webp';
+
+const portraits = { materials: materialsPortrait, research: researchPortrait, compliance: compliancePortrait, production: productionPortrait };
 
 export interface OfficeTask {
   id: string;
@@ -32,19 +38,25 @@ export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search
   }
 
   return (
-    <dialog ref={dialog} className="office-dialog" data-workspace={employee.id} aria-labelledby={title}
+    <dialog ref={dialog} className="office-dialog office-employee-dialog" data-workspace={employee.id} aria-labelledby={title}
       style={{ '--employee-color': employee.color } as CSSProperties}
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
       onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
       <div className="office-dialog-inner">
         <header className="office-dialog-head">
           <div className="office-dialog-identity">
-            <span className="office-dialog-role-icon"><Icon name={employee.icon} size={24} /></span>
+            <img className="office-employee-portrait" src={portraits[employee.id]} alt="" width={69} height={69} />
             <div><p>{employee.model}</p><h2 id={title}>{employee.name}</h2></div>
           </div>
           <button className="btn btn-ghost office-close" type="button" aria-label="업무 창 닫기" onClick={dismiss}><Icon name="x" /></button>
         </header>
+        <div className="office-employee-state">
+          <span className="office-state" data-state={tasks.some((task) => task.state === 'running') ? 'running' : tasks.length ? 'queued' : 'idle'}>
+            {tasks.some((task) => task.state === 'running') ? '작업 중' : tasks.length ? '배정 대기' : '대기'}
+          </span>
+        </div>
         <section className="office-desk-section" aria-label="현재 업무">
+          {!!tasks.length && <h3>현재 업무</h3>}
           {tasks.length ? <ul className="office-task-list">{tasks.map((task) => (
             <li key={task.id}>
               <strong>{task.title}</strong>

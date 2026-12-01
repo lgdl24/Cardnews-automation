@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../../components/Icon';
 import { studioFetch, usePolling, useStudioStatus, type ProductSummary, type GlowifResearchStatus } from '../../studio/api';
@@ -31,6 +31,8 @@ export function OfficePage() {
   const [pdfError, setPdfError] = useState('');
   const [searchError, setSearchError] = useState('');
   const [startingSearch, setStartingSearch] = useState(false);
+  const staffLabels = useRef<Partial<Record<EmployeeId, HTMLButtonElement>>>({});
+  const labelFor = useCallback((id: EmployeeId) => staffLabels.current[id], []);
   const uploadingRef = useRef(false);
   const { status: studio } = useStudioStatus();
   const connected = Boolean(studio);
@@ -64,6 +66,7 @@ export function OfficePage() {
   const statuses = Object.fromEntries(employees.map(({ id }) => [
     id, tasks[id].find((task) => task.state === 'running')?.state ?? tasks[id][0]?.state ?? 'idle',
   ])) as Record<EmployeeId, EmployeeStatus>;
+  const runningCount = employees.filter(({ id }) => statuses[id] === 'running').length;
 
   const pdfActive = hit && working(hit) ? stageOwner(hit) : null;
   const xfer = uploading ? 'materials' : pdfActive;
@@ -146,9 +149,21 @@ export function OfficePage() {
 
   return (
     <main className="office-page" aria-label="AI 오피스">
-      <h1 className="office-sr-only">AI 오피스</h1>
       <div className="office-topbar">
-        <div className="office-live-progress" aria-live="polite" aria-atomic="true">
+        <div className="office-brand">
+          <span className="office-brand-mark"><Icon name="layers" size={24} /></span>
+          <div><p>GLOWIF STUDIO</p><h1>AI 오피스</h1></div>
+        </div>
+        <div className="office-totals" aria-label="오피스 업무 현황">
+          <span><Icon name="grid" size={19} /><span><strong>{employees.length}명</strong><small>전체 직원</small></span></span>
+          <span><Icon name="chart" size={19} /><span><strong>{runningCount}명</strong><small>작업 중</small></span></span>
+          <span><Icon name="check" size={19} /><span><strong>{results.length}개</strong><small>완성 결과</small></span></span>
+        </div>
+        <button type="button" className="office-results-button btn" onClick={() => { setShowResults(true); list.refresh(); }}>
+          <Icon name="layers" size={17} /> 결과물{results.length > 0 && <span aria-hidden="true">{results.length}</span>}
+        </button>
+      </div>
+      <div className="office-live-progress" aria-live="polite" aria-atomic="true">
           {banner && (
             <div className="office-speech" data-working={Boolean(task)} data-error={Boolean(notice)}>
               <span className="office-speech-dot" />
@@ -165,23 +180,39 @@ export function OfficePage() {
               ))}
             </ol>
           )}
-        </div>
-        <button type="button" className="office-results-button btn" onClick={() => { setShowResults(true); list.refresh(); }}>
-          <Icon name="layers" size={17} /> 결과물{results.length > 0 && <span aria-hidden="true">{results.length}</span>}
-        </button>
       </div>
       <section className="office-scene" aria-label="사무실 장면" data-room={room}>
         {flat ? planView : (
           <SceneBoundary fallback={planView}>
             <Suspense fallback={<p className="office-scene-message" role="status">사무실을 불러오는 중이에요.</p>}>
-              <OfficeScene room={room} statuses={statuses} select={setDesk} reset={reset} reducedMotion={reducedMotion} fallback={planView} />
+              <OfficeScene room={room} statuses={statuses} select={setDesk} labelFor={labelFor} reset={reset} reducedMotion={reducedMotion} fallback={planView} />
             </Suspense>
           </SceneBoundary>
         )}
+        {!flat && <div className="office-staff-labels">
+          {employees.map((employee) => <button key={employee.id} type="button"
+            ref={(element) => { if (element) staffLabels.current[employee.id] = element; else delete staffLabels.current[employee.id]; }}
+            className="office-staff-label" onClick={() => setDesk(employee.id)} aria-label={`${employee.name} 상세 업무`}
+            style={{ '--employee-color': employee.color } as CSSProperties}
+            data-running={statuses[employee.id] === 'running'} data-selected={room === employee.id}>
+            <Icon name={employee.icon} size={16} /><strong>{employee.name}</strong>
+            {statuses[employee.id] === 'running' && <i aria-hidden="true" />}
+          </button>)}
+        </div>}
         <div className="office-keyboard">
           {displayed.map((employee) => <button key={employee.id} type="button" onClick={() => setDesk(employee.id)}>{employee.name} 업무 열기</button>)}
         </div>
       </section>
+      {!flat && <nav className="office-map" aria-label="오피스 맵">
+        <div><strong>오피스 맵</strong><button type="button" className="office-map-reset" aria-label="전체 공간 보기" onClick={() => chooseRoom('overview')}><Icon name="layers" size={15} /></button></div>
+        <div className="office-map-plan">
+          {employees.map((employee) => <button type="button" key={employee.id} aria-label={`${employee.name} 공간 보기`}
+            aria-current={room === employee.id ? 'location' : undefined} onClick={() => chooseRoom(employee.id)}
+            style={{ '--employee-color': employee.color, left: `${50 + employee.desk[0] * 4}%`, top: `${50 + employee.desk[1] * 6}%` } as CSSProperties}>
+            <Icon name={employee.icon} size={13} />
+          </button>)}
+        </div>
+      </nav>}
       <nav className="office-dock" aria-label="오피스 공간 이동">
         <button type="button" aria-current={room === 'overview' ? 'location' : undefined} onClick={() => chooseRoom('overview')}>
           <Icon name="layers" size={20} /><span>전체</span>

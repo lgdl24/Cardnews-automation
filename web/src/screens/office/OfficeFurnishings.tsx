@@ -2,23 +2,21 @@ import { Suspense, useEffect, useMemo } from 'react';
 import { extend } from '@react-three/fiber';
 import { CanvasTexture, ExtrudeGeometry, Shape, SRGBColorSpace } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import chairUrl from './assets/chair.glb?url';
 import plantUrl from './assets/plant.glb?url';
 import { deskSeat, fitOfficeAsset, useOfficeAsset } from './office-assets';
 import type { Employee } from './office-model';
 
 type Vec = [number, number, number];
 const Rounded = extend(RoundedBoxGeometry);
-const cream = '#f4eddf';
-const oak = '#c5a07c';
-const ink = '#423645';
+const oak = '#c8a488';
+const ink = '#272a37';
 
 export function Box({ at, size, color, bevel = .035, angle, cast = true }: {
   at: Vec; size: Vec; color: string; bevel?: number; angle?: Vec; cast?: boolean;
 }) {
   return (
     <mesh position={at} rotation={angle} castShadow={cast} receiveShadow>
-      {bevel > 0 ? <Rounded args={[...size, 2, Math.min(bevel, ...size.map((s) => s / 2))]} /> : <boxGeometry args={size} />}
+      {bevel > 0 ? <Rounded args={[...size, 1, Math.min(bevel, ...size.map((s) => s / 2))]} /> : <boxGeometry args={size} />}
       <meshStandardMaterial color={color} roughness={.82} />
     </mesh>
   );
@@ -33,7 +31,7 @@ export function Oval({ at, scale, color, angle }: { at: Vec; scale: Vec; color: 
   );
 }
 
-function Cylinder({ at, top, bottom, height, color }: { at: Vec; top: number; bottom: number; height: number; color: string }) {
+export function Cylinder({ at, top, bottom, height, color }: { at: Vec; top: number; bottom: number; height: number; color: string }) {
   return (
     <mesh position={at} castShadow receiveShadow>
       <cylinderGeometry args={[top, bottom, height, 24]} />
@@ -42,7 +40,7 @@ function Cylinder({ at, top, bottom, height, color }: { at: Vec; top: number; bo
   );
 }
 
-function Rug({ at, width, depth, color }: { at: Vec; width: number; depth: number; color: string }) {
+export function Rug({ at, width, depth, color }: { at: Vec; width: number; depth: number; color: string }) {
   return (
     <mesh position={at} scale={[width, 1, depth]} receiveShadow>
       <cylinderGeometry args={[.5, .5, .019, 64]} />
@@ -51,45 +49,7 @@ function Rug({ at, width, depth, color }: { at: Vec; width: number; depth: numbe
   );
 }
 
-function OakFloor({ width, depth }: { width: number; depth: number }) {
-  const grain = useMemo(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 768;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    const shades = ['#cfac86', '#dabb96', '#d4b18b', '#ddbf9e', '#d7b691', '#cbaa84'];
-    for (let row = 0; row < 21; row++) {
-      for (let col = -1; col < 5; col++) {
-        const x = col * 265 + (row % 3) * 83;
-        const y = row * 37;
-        ctx.fillStyle = shades[(row * 11 + col + 1) % shades.length]!;
-        ctx.fillRect(x, y, 265, 37);
-        ctx.fillStyle = 'rgba(104,65,40,.16)';
-        ctx.fillRect(x, y, 265, 1);
-        ctx.fillRect(x, y, 1, 37);
-        ctx.fillStyle = 'rgba(114,75,51,.07)';
-        for (let line = 1; line < 7; line++) {
-          const offset = (col + 1) * 19 + line * 11;
-          ctx.fillRect(x + offset, y + line * 5, 110 + (row + line) % 5 * 13, 1);
-        }
-      }
-    }
-    const texture = new CanvasTexture(canvas);
-    texture.colorSpace = SRGBColorSpace;
-    texture.anisotropy = 4;
-    return texture;
-  }, []);
-  useEffect(() => () => grain?.dispose(), [grain]);
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, .006, 0]} receiveShadow>
-      <planeGeometry args={[width, depth]} />
-      <meshStandardMaterial map={grain} color={grain ? '#ffffff' : oak} roughness={.86} />
-    </mesh>
-  );
-}
-
-function Decor({ url, at, height, turn = 0 }: { url: string; at: Vec; height: number; turn?: number }) {
+export function Decor({ url, at, height, turn = 0 }: { url: string; at: Vec; height: number; turn?: number }) {
   const { scene } = useOfficeAsset(url);
   const decor = useMemo(() => {
     const model = scene.clone(true);
@@ -102,82 +62,8 @@ function Decor({ url, at, height, turn = 0 }: { url: string; at: Vec; height: nu
   );
 }
 
-function Plant({ x, z, size = 1 }: { x: number; z: number; size?: number }) {
-  return <Suspense fallback={null}><Decor url={plantUrl} at={[x, .009, z]} height={size} /></Suspense>;
-}
-
-function Window({ x, y, z, width }: { x: number; y: number; z: number; width: number }) {
-  return (
-    <group position={[x, y, z]}>
-      <Box at={[0, 0, 0]} size={[width, 1.68, .08]} color="#b49d87" />
-      <mesh position={[0, 0, .051]}>
-        <planeGeometry args={[width - .14, 1.52]} />
-        <meshBasicMaterial color="#e1e8e3" />
-      </mesh>
-      <Box at={[0, -.46, .057]} size={[width - .16, .1, .006]} color="#f4eece" bevel={0} cast={false} />
-      <Box at={[0, -.86, .145]} size={[width + .18, .10, .37]} color={cream} />
-      {[-1, 0, 1].map((bar) => (
-        <Box key={bar} at={[bar * (width / 2 - .066), 0, .084]} size={[.087, 1.62, .12]} color={cream} />
-      ))}
-    </group>
-  );
-}
-
-function Lounge() {
-  return (
-    <group position={[0, 0, .16]}>
-      <Rug at={[0, .022, 0]} width={3.06} depth={3.30} color="#e5d3d8" />
-      <Suspense fallback={null}>
-        <Decor url={chairUrl} at={[-.78, .02, .92]} height={.92} turn={2.66} />
-        <Decor url={chairUrl} at={[.78, .02, .92]} height={.92} turn={-2.66} />
-      </Suspense>
-      <Cylinder at={[0, .22, -.27]} top={.17} bottom={.25} height={.4} color="#987a69" />
-      <Oval at={[0, .46, -.27]} scale={[.65, .073, .47]} color={oak} />
-      <Cylinder at={[.17, .53, -.27]} top={.09} bottom={.115} height={.13} color={cream} />
-    </group>
-  );
-}
-
-function WallPrint({ x, z, color, leaf }: { x: number; z: number; color: string; leaf: string }) {
-  return (
-    <group position={[x, 1.04, z]} rotation={[0, Math.PI / 2, 0]}>
-      <Box at={[0, 0, 0]} size={[.77, .88, .065]} color="#ae8f7c" bevel={.026} />
-      <Box at={[0, 0, .037]} size={[.69, .80, .022]} color="#f6eadb" bevel={.011} />
-      <Oval at={[-.06, .064, .055]} scale={[.205, .229, .013]} color={color} />
-      <Oval at={[.102, -.075, .067]} scale={[.086, .199, .013]} angle={[0, 0, -.59]} color={leaf} />
-      <Oval at={[-.13, -.128, .069]} scale={[.065, .137, .013]} angle={[0, 0, .55]} color="#ddc5ae" />
-    </group>
-  );
-}
-
-export function StudioBuild({ overview }: { overview: boolean }) {
-  const width = overview ? 13.7 : 7.65;
-  const depth = overview ? 10.55 : 6.2;
-  const half = depth / 2;
-  return <>
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -.60, 0]} receiveShadow>
-      <planeGeometry args={[45, 45]} />
-      <shadowMaterial opacity={.19} />
-    </mesh>
-    <Box at={[0, -.33, 0]} size={[width + .27, .49, depth + .30]} color="#75535d" bevel={.12} />
-    <Box at={[0, -.102, 0]} size={[width + .17, .205, depth + .12]} color="#d2ae94" bevel={.045} />
-    <OakFloor width={width} depth={depth} />
-    <Box at={[0, 1.23, -half]} size={[width + .04, 2.45, .22]} color="#edddcf" bevel={.058} />
-    <Box at={[-width / 2, .87, -.82]} size={[.19, 1.73, depth - 1.8]} color="#ccb1a6" bevel={.056} />
-    <Box at={[0, .105, -half + .145]} size={[width, .21, .08]} color="#bfa994" />
-    <Box at={[-width / 2 + .10, .105, -.82]} size={[.075, .21, depth - 1.8]} color="#b99b8d" />
-    <WallPrint x={-width / 2 + .113} z={overview ? -2.9 : -1.77} color="#d6b3b9" leaf="#899d80" />
-    <WallPrint x={-width / 2 + .113} z={overview ? -1.72 : -.74} color="#c5bbd7" leaf="#b88777" />
-    {(overview ? [-4.28, 0, 4.28] : [0]).map((x) => (
-      <Window key={x} x={x} y={1.46} z={-half + .15} width={overview ? 3.38 : 4.25} />
-    ))}
-    <Plant x={-width / 2 + .56} z={-half + .82} size={1.2} />
-    {overview && <>
-      <Plant x={6.05} z={-4.38} size={1.18} />
-      <Plant x={-5.95} z={4.29} size={.9} />
-      <Lounge />
-    </>}
-  </>;
+export function Plant({ x, z, size = 1, y = .009 }: { x: number; z: number; size?: number; y?: number }) {
+  return <Suspense fallback={null}><Decor url={plantUrl} at={[x, y, z]} height={size} /></Suspense>;
 }
 
 function Paper({ at, color = '#fff9ed', turn = 0 }: { at: Vec; color?: string; turn?: number }) {
@@ -277,41 +163,157 @@ function PhotoStage() {
   );
 }
 
-export function Desk({ employee, overview, select }: { employee: Employee; overview: boolean; select: () => void }) {
-  const [x, z] = overview ? employee.desk : [-.8, -.3];
+const screenPalettes = {
+  materials: ['#9edaff', '#5c89ff'],
+  research: ['#7ff1d0', '#49bdf5'],
+  compliance: ['#c9deff', '#788cf5'],
+  production: ['#f1a8ef', '#9295ff'],
+} as const;
+
+function Monitor({ at, turn = 0, employee, small = false }: { at: Vec; turn?: number; employee: Employee; small?: boolean }) {
+  const theme = screenPalettes[employee.id];
+  const image = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 384;
+    canvas.height = 230;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const bg = ctx.createLinearGradient(0, 230, 384, 0);
+      bg.addColorStop(0, '#13213c');
+      bg.addColorStop(1, '#233d65');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 384, 230);
+      ctx.fillStyle = '#131f36';
+      ctx.fillRect(0, 0, 384, 27);
+      ctx.fillRect(0, 27, 54, 203);
+      ctx.fillStyle = theme[0];
+      ctx.font = '600 11px system-ui, sans-serif';
+      ctx.fillText('GLOWIF', 14, 18);
+      for (let i = 0; i < 5; i++) {
+        ctx.globalAlpha = i === 0 ? .9 : .44;
+        ctx.fillRect(12, 44 + i * 23, 21 + i % 3 * 4, 4);
+      }
+      const tile = (x: number, y: number, w: number, h: number) => {
+        ctx.globalAlpha = .65;
+        ctx.fillStyle = '#344d70';
+        ctx.fillRect(x, y, w, h);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = theme[0];
+        ctx.fillRect(x + 8, y + 9, 26, 3);
+      };
+      if (employee.id === 'production') {
+        for (let i = 0; i < 3; i++) {
+          const x = 68 + i * 102;
+          tile(x, 45, 90, 139);
+          ctx.fillStyle = i % 2 ? '#70679f' : '#405e8e';
+          ctx.fillRect(x + 8, 66, 74, 89);
+          ctx.fillStyle = i % 2 ? '#e9b8cf' : '#d8e6f9';
+          ctx.beginPath();
+          ctx.roundRect(x + 32, 81, 25, 55, 7);
+          ctx.fill();
+        }
+      } else {
+        tile(67, 41, 300, 99);
+        ctx.strokeStyle = theme[1];
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let i = 0; i < 12; i++) ctx.lineTo(80 + i * 24, 117 - i * 3 - Math.sin(i * 1.61) * 14);
+        ctx.stroke();
+        [67, 218].forEach(x => tile(x, 151, 147, 61));
+        ctx.fillStyle = theme[0];
+        for (let i = 0; i < 7; i++) ctx.fillRect(80 + i * 15, 197 - (i * 7 % 21), 7, 5 + i * 7 % 21);
+      }
+    }
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    return texture;
+  }, [employee.id, theme]);
+  useEffect(() => () => image.dispose(), [image]);
+  return <group position={at} rotation={[0, turn, 0]} scale={small ? .79 : 1}>
+    <Box at={[0, .40, 0]} size={[1.10, .66, .075]} color={ink} bevel={.027} />
+    <mesh position={[0, .402, .042]}>
+      <planeGeometry args={[1.01, .565]} />
+      <meshBasicMaterial map={image} toneMapped={false} />
+    </mesh>
+    <Box at={[0, .04, .034]} size={[.43, .047, .28]} color={ink} bevel={.021} />
+    <Box at={[0, .17, -.03]} size={[.074, .235, .085]} color={ink} bevel={.015} />
+  </group>;
+}
+
+function TaskLamp({ color }: { color: string }) {
+  return <group position={[1.3, .93, -.39]}>
+    <Cylinder at={[0, .019, 0]} top={.157} bottom={.16} height={.046} color="#6d5654" />
+    <Box at={[0, .245, 0]} size={[.038, .47, .04]} color="#7b685f" bevel={.014} />
+    <Box at={[-.072, .48, .014]} size={[.22, .11, .15]} color="#383644" angle={[0, 0, -.16]} bevel={.027} />
+    <mesh position={[-.082, .43, .011]} rotation={[0, 0, -.16]}>
+      <boxGeometry args={[.143, .016, .108]} />
+      <meshBasicMaterial color={color} toneMapped={false} />
+    </mesh>
+  </group>;
+}
+
+function DeskChair() {
+  return <group position={[deskSeat.x, 0, deskSeat.z]}>
+    {[0, 1, 2, 3, 4].map((i) => <group key={i} rotation={[0, i * Math.PI * 2 / 5, 0]}>
+      <Box at={[0, .095, .17]} size={[.055, .06, .35]} color="#393744" bevel={.016} />
+      <Oval at={[0, .052, .33]} scale={[.049, .05, .049]} color="#30313c" />
+    </group>)}
+    <Cylinder at={[0, .23, 0]} top={.064} bottom={.09} height={.3} color="#54525e" />
+    <Box at={[0, .419, 0]} size={[.63, .115, .59]} color="#4b4658" bevel={.074} />
+    <Box at={[0, .706, .266]} size={[.565, .575, .107]} color="#524d61" bevel={.075} angle={[-.12, 0, 0]} />
+    {[-.324, .324].map(x => <group key={x}>
+      <Box at={[x, .54, .07]} size={[.043, .21, .073]} color={ink} bevel={.015} />
+      <Box at={[x, .653, .014]} size={[.073, .05, .32]} color="#666071" bevel={.014} />
+    </group>)}
+  </group>;
+}
+
+export function Desk({ employee, active, select }: { employee: Employee; active: boolean; select: () => void }) {
+  const [accent] = screenPalettes[employee.id];
   return (
-    <group position={[x, 0, z]} onClick={(event) => {
+    <group onClick={(event) => {
       if (event.delta > 5) return;
       event.stopPropagation();
       select();
     }}>
-      <Rug at={[0, .022, .42]} width={3.36} depth={3.10} color={employee.color} />
-      <Box at={[0, .841, 0]} size={[2.79, .168, 1.42]} color={oak} bevel={.06} />
-      {[-1.12, 1.12].flatMap((px) => [-.54, .54].map((pz) => (
-        <Box key={`${px},${pz}`} at={[px, .397, pz]} size={[.12, .8, .12]} angle={[0, 0, Math.sign(px) * -.04]} color="#a17d61" />
-      )))}
-      {employee.id !== 'production' && <>
-        <Box at={[-.61, 1.27, -.32]} size={[.93, .56, .095]} color={ink} bevel={.047} />
-        <mesh position={[-.61, 1.27, -.269]}>
-          <planeGeometry args={[.83, .46]} />
-          <meshBasicMaterial color="#ece3ec" />
+      <Rug at={[0, .009, .50]} width={employee.id === 'research' ? 4.9 : 4.44}
+        depth={employee.id === 'materials' ? 3.83 : 3.60} color={employee.id === 'materials' ? '#6e6878' : '#827b8a'} />
+      <Box at={[0, .86, 0]} size={[3.27, .131, 1.55]} color={oak} bevel={.037} />
+      <mesh position={[0, .774, .71]}>
+        <boxGeometry args={[2.91, .021, .031]} />
+        <meshBasicMaterial color={active ? accent : '#94769e'} toneMapped={false} />
+      </mesh>
+      {[-1.30, 1.26].map((x) => <group key={x} position={[x, 0, 0]}>
+        <Box at={[0, .406, -.03]} size={[.53, .81, 1.28]} color="#ad9788" bevel={.045} />
+        <Box at={[0, .415, .62]} size={[.46, .742, .054]} color="#c5b0a0" bevel={.028} />
+        {[.275, .534].map(y => <group key={y}>
+          <Box at={[0, y, .65]} size={[.45, .017, .009]} color="#8b766b" bevel={0} cast={false} />
+          <Box at={[0, y + .08, .677]} size={[.165, .025, .04]} color="#685c60" bevel={.009} />
+        </group>)}
+      </group>)}
+      <Box at={[0, .54, -.63]} size={[2.07, .415, .048]} color="#a18c80" bevel={.028} />
+      <Box at={[-.53, .929, .43]} size={[.77, .022, .475]} color="#777184" bevel={.022} />
+      <Box at={[deskSeat.x, .956, .45]} size={[.55, .038, .178]} color="#d1c5c2" bevel={.022} />
+      <Oval at={[-.081, .951, .43]} scale={[.063, .031, .086]} color="#4a465a" />
+      <Monitor employee={employee} at={[-.86, .936, -.367]} turn={.24} />
+      <Monitor employee={employee} at={[.13, .936, -.45]} turn={-.21} small />
+      {(employee.id === 'production' || employee.id === 'materials') && <group position={[.98, 1.31, -.14]} rotation={[0, -.28, -.08]}>
+        <mesh renderOrder={3}><planeGeometry args={[.57, .38]} />
+          <meshBasicMaterial color={accent} transparent opacity={active ? .39 : .18} depthWrite={false} toneMapped={false} />
         </mesh>
-        <Box at={[-.70, 1.327, -.266]} size={[.53, .046, .009]} color={employee.color} bevel={0} />
-        <Box at={[-.785, 1.218, -.263]} size={[.20, .103, .009]} color="#c7b7c6" bevel={0} />
-        <Box at={[-.61, 1.00, -.31]} size={[.105, .16, .13]} color={ink} />
-        <Box at={[deskSeat.x, .944, .46]} size={[.53, .037, .16]} color="#ded4ce" />
-      </>}
-      {employee.id === 'materials' && <Scanner />}
-      {employee.id === 'research' && <ReviewBoard />}
-      {employee.id === 'compliance' && <Proofs />}
-      {employee.id === 'production' && <>
-        <PhotoStage />
-        <Box at={[deskSeat.x, .948, .43]} size={[.62, .039, .35]} color="#5e454c" />
-        <Box at={[deskSeat.x, .974, .42]} size={[.48, .01, .25]} color="#ead9d1" />
-      </>}
-      <Cylinder at={[deskSeat.x, .19, deskSeat.z]} top={.075} bottom={.14} height={.38} color="#725e69" />
-      <Oval at={[deskSeat.x, .41, deskSeat.z]} scale={[.33, .064, .31]} color="#8c706f" />
-      <Box at={[deskSeat.x, .65, deskSeat.z + .27]} size={[.58, .40, .105]} color="#ab8c89" bevel={.07} />
+        <mesh position={[0, .19, .007]}><boxGeometry args={[.57, .012, .01]} /><meshBasicMaterial color={accent} toneMapped={false} /></mesh>
+        {[0, 1, 2].map((i) => <mesh key={i} position={[-.08, .096 - i * .087, .013]}>
+          <planeGeometry args={[.19 + i * .063, .022]} /><meshBasicMaterial color={accent} toneMapped={false} />
+        </mesh>)}
+      </group>}
+      {employee.id === 'materials' && <group position={[.205, 0, .28]} scale={.86}><Scanner /></group>}
+      {employee.id === 'research' && <group position={[.50, 0, -.22]} rotation={[0, -.5, 0]} scale={.84}><ReviewBoard /></group>}
+      {employee.id === 'compliance' && <group position={[.21, .065, .11]} scale={.94}><Proofs /></group>}
+      {employee.id === 'production' && <group position={[.26, .29, .08]} scale={.70}><PhotoStage /></group>}
+      <TaskLamp color={accent} />
+      <DeskChair />
+      <Plant x={-1.56} z={-1.05} size={.66} />
+      <Plant x={1.86} z={.79} size={employee.id === 'production' ? 1.19 : .89} />
     </group>
   );
 }
