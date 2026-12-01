@@ -61,6 +61,7 @@ export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search
               }} />
             </label>
           ) : <p className="office-muted">작업실에 연결되면 PDF를 올릴 수 있어요.</p>)}
+          {employee.id === 'research' && !tasks.length && !search && <p className="office-muted">후기 검색 연결을 확인하고 있어요.</p>}
           {search && !tasks.length && <button type="button" className="btn btn-primary" onClick={search}>지금 공개 후기 검색</button>}
         </section>
       </div>

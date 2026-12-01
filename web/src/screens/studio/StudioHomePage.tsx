@@ -7,6 +7,7 @@ import { workStatus, type WorkStatus } from '../../studio/status';
 import { formatDateTime } from '../../data/format';
 import { EmptyState, ErrorState, Loading } from '../../components/StateView';
 import { StudioOff, ClaudeStatus } from './StudioCommon';
+import { GlowifResearch } from './GlowifResearch';
 import './studio.css';
 
 export function StudioHomePage({ glowifOnly = false }: { glowifOnly?: boolean }) {
@@ -51,6 +52,7 @@ function StudioHome({ glowifOnly }: { glowifOnly: boolean }) {
         {!glowifOnly && <Link to="/studio/new" className="btn btn-primary"><Icon name="plus" size={18} /> 새 제작</Link>}
       </div>
       {status && <ClaudeStatus info={status.claude} />}
+      {glowifOnly && <GlowifResearch onDraft={list.refresh} />}
 
       <div className="toolbar">
         <div className="filter-tabs" role="group" aria-label="제작 상태">
@@ -74,7 +76,7 @@ function StudioHome({ glowifOnly }: { glowifOnly: boolean }) {
         {!list.data && !list.error && <Loading />}
         {list.data && products.length === 0 && (
           <EmptyState title={glowifOnly ? '아직 Glowif 초안이 없어요' : '아직 만든 제품이 없어요'}>
-            <p>{glowifOnly ? '리뷰 파일을 분석해 만든 가상 제품이 여기에 표시돼요.' : '제품 자료와 사진을 넣으면 Claude가 구성안을 만들어요.'}</p>
+            <p>{glowifOnly ? '공개 후기에서 반복된 불편을 찾으면 검토할 초안이 여기에 표시돼요.' : '제품 자료와 사진을 넣으면 Claude가 구성안을 만들어요.'}</p>
             {!glowifOnly && <Link to="/studio/new" className="btn btn-primary"><Icon name="plus" size={18} /> 첫 제작 시작하기</Link>}
           </EmptyState>
         )}
@@ -120,7 +122,7 @@ function ProductTile({ p, s }: { p: ProductSummary; s: WorkStatus }) {
       <div className="studio-tile-body">
         <span className={`pill pill-${s.tone}`}>{s.label}</span>
         <strong className="studio-tile-name">{p.name}</strong>
-        {p.glowif && <span className="studio-tile-meta">{p.glowif.label} · 리뷰 {p.glowif.reviews.toLocaleString('ko-KR')}건 · 상품명 {p.glowif.products.toLocaleString('ko-KR')}개</span>}
+        {p.glowif && <span className="studio-tile-meta">{p.glowif.label} · {p.glowif.source === 'web-search' ? '공개 후기' : '리뷰'} {p.glowif.reviews.toLocaleString('ko-KR')}건 · 상품명 {p.glowif.products.toLocaleString('ko-KR')}개</span>}
         <span className="studio-tile-meta">{[p.brand, p.id].filter(Boolean).join(' · ')}</span>
         {p.instagram && (p.instagram.scheduled_at || p.instagram.published || p.instagram.state === 'unknown') && (
           <span className="studio-tile-ig">

@@ -12,8 +12,10 @@
 - 자료 담당에서 PDF 하나를 고르면 창이 닫히고 읽기→표현·근거 검토→카드 제작을 시작해요. 역할별 모달은 진행·대기 업무를 보여줘요. 우측 상단 결과물에서 완성된 작업과 각 카드 이미지를 열어요.
 - 사용 방법이 빠지면 그 부분을 비워 둔 채 원문 특징·패키지로 구성해요. 가져올 수 있는 제품 사진이 없으면 텍스트 중심 카드로 출력해요. 제품명과 근거 문장이 부족하거나 검증에 실패하면 화면에 이유를 알려요.
 - 오피스 PDF 자동 제작은 `.office-preview.json`을 기준으로 기존 작업 대기열을 사용해요. 자동 구성안 확인은 `approved_by: automation`으로 기록하고, 문구 검사에서 주의 표현이 나오면 수정 작업을 한 번 이어서 실행해요. 수동 제작·최종 승인·게시·예약은 기존 작업실에서 해요.
-- 셀리맥스 예시 PDF와 모의 응답으로 3D 화면에서 자료 담당→표현 검토→카드 제작과 결과물 모달을 확인했어요. 서버 테스트는 사용법·제품 사진이 없는 5장 출력과 주의 표현 수정을 검증해요. 기본 검사 294개와 웹 화면 검사 40개, 웹 빌드와 배포 전 점검을 통과했어요.
-- 디자인용 로컬 미리보기는 `http://127.0.0.1:5200/office`예요. 시험용 작업실로 실행하고 결과물을 모달에서 열어볼 수 있어요. 실제 후기 검색은 [PR #143](https://github.com/lgdl24/Cardnews-automation/pull/143)의 API를 사용해요.
+- 후기 조사 모달의 **지금 공개 후기 검색**은 [PR #143](https://github.com/lgdl24/Cardnews-automation/pull/143)의 검색 API를 사용해요. 후기 근거 기준을 통과한 초안은 오피스에서 문구 검증과 카드 제작을 이어가요. 결과물을 **후기 조사**와 **직접 입력**으로 찾아보고, 상세에서 개별 카드를 크게 보면서 PNG 또는 전체 ZIP을 받을 수 있어요.
+- 셀리맥스 예시의 기록에는 1·5장만 GPT 디자인이 있고 2~4장은 기본 템플릿이었어요. 오피스 PDF 제작은 다섯 장에 표지의 색·글꼴·조명 방향을 공유하고, 장별 구도를 달리해요. GPT 디자인을 다섯 장 모두 확보했을 때 한 세트로 반영해요. 일부만 완성되면 템플릿 세트를 사용해요.
+- PDF 구성은 표지의 소개 → 원문에서 고른 특징 → 별도 시각적 근거 → 확인된 사용법 또는 패키지 관점 → 제품명과 마무리 순으로 잡아요. 2~4장은 원문의 서로 다른 근거를 활용해 제목을 쓰고, ‘전면에 적힌 제품명’ 같은 항목명과 제목 반복을 검사해요.
+- 기본 검사 304개, 웹 화면 검사 41개, 카드 출력 검사 19개, 웹 빌드와 배포 전 점검을 통과했어요. 모의 응답으로 PDF·후기 조사 자동 인계, 출처 필터, 큰 미리보기, PNG와 ZIP 다운로드를 확인해요. 디자인용 로컬 미리보기는 `http://127.0.0.1:5200/office`예요.
 
 ## 현재 작업 — 3D AI 오피스 #144 (Codex, 2026-12-01)
 
@@ -30,8 +32,9 @@
 
 | 날짜 | 도구 | 이슈·브랜치 | 바뀐 점 |
 |---|---|---|---|
-| 2026-12-01 | Codex | #146 · [PR #147](https://github.com/lgdl24/Cardnews-automation/pull/147) | PDF 선택 한 번으로 캐릭터가 자료·검토·제작을 이어가요. 진행 단계는 오피스에, 완성 카드는 우측 상단 결과물에 표시해요. |
+| 2026-12-01 | Codex | #146 · [PR #147](https://github.com/lgdl24/Cardnews-automation/pull/147) | 오피스에서 후기 조사나 PDF로 카드를 만들고, 결과물을 출처별로 골라 크게 보거나 내려받아요. PDF 다섯 장에 공통 디자인 방향을 적용하고 장마다 다른 원문 근거로 제목을 작성해요. |
 | 2026-12-01 | Codex | #144 · [PR #145](https://github.com/lgdl24/Cardnews-automation/pull/145) | `/office`에서 하단 바로 3D 업무 공간을 이동해요. 캐릭터 모달에서 실제 PDF 추출·Glowif 검색을 연결하고 검토와 결과를 체험해요. |
+| 2026-12-01 | Codex | #142 · [PR #143](https://github.com/lgdl24/Cardnews-automation/pull/143) | 작업실 Glowif 검색 버튼과 KT 새벽 작업이 같은 Codex 웹 검색·후보 저장을 사용해요. 한 번에 제품 최대 3개·후기 제품당 4건, 최근 본 상품은 14일 제외, 여러 소구점은 다음 실행에 이어 써요. |
 | 2026-11-24 | Claude | #138 · `fix/138-ig-media-group` | **KT 인스타 게시 이미지 403**: `ig-fixed-media.js`가 `fs.copyFile`로 JPEG를 공개 폴더(`ig-media`, cardnews-media)에 복사하면 제품 폴더 그룹(cardnews-data)이 따라와 웹 게이트웨이가 못 읽음 → "고정 공개 주소에서 게시 이미지를 읽지 못했어요". 새 파일로 쓰고 `inheritGroup`으로 폴더 그룹을 따르게 함 |
 | 2026-11-24 | Claude | #136 · `fix/136-export-publish-perms` | **KT 내보내기·인스타 게시**: ① 웹 데이터 `project.schema.json`의 template이 기본 템플릿만 받아 브랜드 무드 `question`(#114) 카드가 있으면 "스키마 검사 실패" → 디자인 묶음 전용 템플릿 허용·이름표 추가, `templates.json`과 어긋나면 테스트 실패. ② Node `copyFileSync`·`cpSync`·`renameSync`가 임시 폴더(cardnews-web) 그룹을 가져와 제품 폴더 그룹 상속(cardnews-data)이 무시 → 게시 서비스가 `cards.json`을 못 읽어 "카드 데이터가 없어요". `common.inheritGroup`으로 작업 반영·AI 카드·AI 배경·Glowif 뒤 폴더 그룹으로 맞춤. 서버 기존 파일은 `chgrp -R cardnews-data`로 바로잡음 |
 | 2026-11-24 | Claude | #134 · `fix/134-render-cutout` | **최종 카드 제품 사진 누끼**: 누끼를 AI 배경 요청에만 써서 흰 배경 사진이 카드에 흰 사각형째로 얹혔음. `render.js`가 투명하지 않은 제품 사진의 누끼를 `output/cutout/<파일>_png.png`로 만들어 카드에 씀(원본보다 새로우면 재사용, 이미 투명하면 원본). 원본 `images/`는 그대로 |
@@ -39,7 +42,15 @@
 | 2026-11-24 | Claude | #129 · `feat/129-glowif-daily` | **Glowif 하루 한 번**: `npm run glowif -- <ZIP> --daily`는 근거 기준을 넘는 주제 중 초안·잠금이 없는 첫 주제 하나만 만들고, 없으면 GPT 호출 없이 끝남(`--dry-run`은 고르기만). 이전에는 1순위 주제가 있으면 "이미 만든 주제"로 끝나 다음 주제로 넘어가지 않았음. KT `cardnews-glowif.timer`(매일 04:13±10분, 작업실 계정), ZIP은 서버 `/var/lib/cardnews/glowif/aihub-71603.zip`(작업실 계정만 읽기, 저장소·웹에 없음). Glowif 잠금 중에는 자동 배포 미룸(`busy-check.py`). 운영 안내 「Glowif 하루 한 번」 |
 | 2026-11-24 | Codex | #127 · `feat/127-glowif-review-drafts` | **Glowif 첫 제작 흐름**. 로컬 AI-Hub ZIP 집계 → 가상 제품 누끼·v2 구성안 → Glowif 목록 → 기존 구성안 승인·문구 검증·GPT 5장 디자인·최종 검토를 연결했어요. [실행과 검토 방법](glowif.md) |
 | 2026-11-24 | Claude | #125 · `fix/125-friendly-failures` | **웹 구성안이 입력 확인에서 항상 멈추던 문제**: `package.json`의 게시 전 점검 이름 `precheck`를 npm이 `npm run check` 앞에 자동 실행(제품ID 없이 실패) → **`npm run publish-check`로 이름 변경**, `pre·post` 이름 충돌 검사 추가(`tests/job-runner.test.js`). **실패 안내를 쉬운 말로**: `web/src/studio/status.ts`의 `failureGuide`(오류 코드+Claude 글 → 입력/카드/다시/기다림/관리자), 고칠 곳 목록(입력 칸 이름을 누르면 `/studio/<id>/edit?field=<칸>`으로 이동·표시, 카드 번호·칸), 원문·오류 코드는 「자세한 기록」에 접고 복사. 입력 확인·검증·카드별 문제·제작 기록의 오류 코드도 우리말 꼬리표. 인스타 오류 안내(`explain`)도 할 일 먼저·관리자 단서는 괄호 |
-| 2026-11-24 | Claude | #123 · `feat/123-deploy-mail` | **배포 실패 메일 알림**: CI 실패·빌드 실패·되돌림·되돌린 뒤 이상 때 `ops/kt/deploy/notify.py`가 Resend HTTPS API로 메일(KT는 메일 포트 막힘). 설정 `/etc/cardnews/notify.env`(root 600, `RESEND_API_KEY`·`NOTIFY_EMAIL`), 없으면 알림 없이 배포. 시험 `cardnews-deploy.sh --test-notify`. 운영 안내 「실패 메일 알림」 |
+
+## 현재 작업 — Glowif 공개 후기 검색 #142 (Codex, 2026-12-01)
+
+- [이슈 #142](https://github.com/lgdl24/Cardnews-automation/issues/142) · [PR #143](https://github.com/lgdl24/Cardnews-automation/pull/143) · [노션 작업](https://app.notion.com/p/4296bcfa1f8a81139df2ce06f15d0518). `feat/142-glowif-web-research`, 시작점 `ef8236b`. [기능 안내](glowif.md)와 [KT 운영 안내](kt-studio-deployment.md#glowif-하루-한-번-129142)를 참고해요.
+- 작업실 버튼과 새벽 타이머는 `scripts/glowif.js`의 같은 검색 흐름을 실행해요. 이전 서비스의 ZIP 인자는 호환하고, 새로운 서비스 파일은 ZIP 조건을 제거해요. 기존 실행 시간(04:13±10분)은 유지해요.
+- 제품 최대 3개·후기 제품당 4건, 최근 검토 상품 14일 제외, 최근 30일 근거, 후기 5건·상품 3개 기준이에요. 저장한 후보를 다음 실행에 사용하고, 같은 불편·사용 상황 및 동시 실행을 막아요. 검토용 초안은 기존 제작 단계로 넘겨요.
+- 실제 Codex 검색을 세 번 실행해 직전에 확인한 상품을 제외하고 매번 상품 3개를 골랐어요. 마지막 실행에서는 [Target 공개 후기](https://www.target.com/p/-/A-94796929) 4건에서 서로 다른 소구점 4개를 보관했어요. 같은 불편이 여러 상품에서 나온 근거는 아직 부족해 초안을 건너뛰었어요.
+- 모의 검색·기존 누끼 시험에서 다음날 상품 제외, 후보 이어쓰기, 검토 대기 구성안 생성, 기존 5장과 문구 검사를 확인했어요. `npm test` 297개, `npm run test:web` 37개, `npm run test:render` 19개, 웹 빌드가 통과했어요.
+- 서버 설치와 운영 상태 확인은 PR 병합·배포 후에 진행해요.
 
 ## 현재 작업 — Glowif 리뷰 기반 제작 #127 (Codex, 2026-11-24)
 

@@ -52,7 +52,7 @@ const glowif = {
   glowif: { label: '바른 뒤 끈적임', reviews: 588, products: 120 },
 };
 
-async function open(t, url, { width = 1440, scheme = 'light', product = detail(), requests = [] } = {}) {
+async function open(t, url, { width = 1440, scheme = 'light', product = detail(), requests = [], research } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 1000 }, colorScheme: scheme, reducedMotion: 'reduce' });
   t.after(() => context.close());
   const page = await context.newPage();
@@ -66,6 +66,10 @@ async function open(t, url, { width = 1440, scheme = 'light', product = detail()
     const png = u.pathname.match(/\/files\/png\/(card-\d{2}\.png)$/);
     if (png) return route.fulfill({ path: path.join(PNG_DIR, png[1]), contentType: 'image/png' });
     if (/\/files\/images\//.test(u.pathname)) return route.fulfill({ path: path.join(PNG_DIR, 'card-01.png'), contentType: 'image/png' });
+    if (u.pathname.endsWith('/glowif/research')) {
+      if (req.method() === 'POST') requests.push({ method: 'POST', path: u.pathname });
+      return route.fulfill({ json: research?.(req.method()) ?? { status: 'idle' } });
+    }
     if (req.method() !== 'GET') { requests.push({ method: req.method(), path: u.pathname, body: req.postDataJSON() }); return route.fulfill({ json: { product } }); }
     if (u.pathname.endsWith('/status')) return route.fulfill({ json: status });
     if (u.pathname.endsWith('/jobs')) return route.fulfill({ json: status.jobs });
@@ -107,6 +111,32 @@ test('Glowif 사이드바에서 리뷰 집계를 보고 기존 제품 검토 화
   await page.getByRole('heading', { name: glowif.name }).waitFor();
   assert.match(page.url(), /\/studio\/glowif-light-layer-gel$/);
   assert.equal(await page.getByRole('link', { name: 'Glowif 목록' }).getAttribute('href'), '/glowif');
+});
+
+test('Glowif 검색 버튼은 실행 중 중복 클릭을 막고 새 구성안과 남은 후보를 보여줘요', async (t) => {
+  const requests = [];
+  let started = false;
+  let polls = 0;
+  const running = { status: 'running', message: '선정한 제품의 공개 후기를 확인하고 있어요.' };
+  const page = await open(t, '/glowif', {
+    width: 375, requests,
+    research: (method) => {
+      if (method === 'POST') { started = true; return running; }
+      if (!started) return { status: 'idle' };
+      if (++polls === 1) return running;
+      return { status: 'created', pending: 2, ready: 1, draft_id: glowif.id };
+    },
+  });
+  await page.getByRole('button', { name: '지금 검색하고 초안 만들기' }).click();
+  const button = page.getByRole('button', { name: '검색 작업 진행 중' });
+  await button.waitFor();
+  assert.equal(await button.isDisabled(), true);
+  const link = page.getByRole('link', { name: '새 구성안 보기' });
+  await link.waitFor();
+  assert.equal(await link.getAttribute('href'), `/studio/${glowif.id}`);
+  await page.getByText('보관한 후보 2개 · 제작 가능 1개').waitFor();
+  assert.deepEqual(requests, [{ method: 'POST', path: '/api/studio/glowif/research' }]);
+  await noOverflow(page);
 });
 
 test('목록: 대표 카드·상태 배지·이어서 할 일, 실패만 따로 보기', async (t) => {

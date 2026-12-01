@@ -111,7 +111,8 @@ function validate(productId) {
   };
 
   // ── analysis
-  const noUsage = officePreviewOf(paths.product(productId))?.pdf === true && input && !input.info['사용 방법'];
+  const officePdf = officePreviewOf(paths.product(productId))?.pdf === true;
+  const noUsage = officePdf && input && !input.info['사용 방법'];
   const a = data.analysis;
   if (!a || typeof a !== 'object') {
     report.error('SCHEMA_ERROR', 'analysis', '자료 분석 결과가 없어요');
@@ -162,6 +163,7 @@ function validate(productId) {
     });
   };
 
+  const officeHeadlines = new Set();
   data.cards.forEach((card, idx) => {
     const where = `${idx + 1}번 카드`;
     if (card.no !== idx + 1) report.error('SCHEMA_ERROR', `${where}.no`, `번호가 ${idx + 1}이어야 해요 (현재: ${card.no})`);
@@ -196,6 +198,14 @@ function validate(productId) {
     if (!copy || typeof copy !== 'object') {
       report.error('SCHEMA_ERROR', `${where}.copy`, '문구가 없어요');
       return;
+    }
+    if (officePdf && idx > 0 && idx < data.cards.length - 1) {
+      const headline = typeof copy.title === 'string' ? copy.title.toLowerCase().replace(/[\s·,:!?]/g, '') : '';
+      const editorialLabel = /^(?:전면(?:에적힌|표기된|의)?제품명|한눈에보는제품정보|제품(?:정보|명|소개|상세)|패키지정보|사용방법안내)$/;
+      if (editorialLabel.test(headline) || (headline && officeHeadlines.has(headline))) {
+        report.error('SCHEMA_ERROR', `${where}.copy.title`, '항목 이름을 쓰거나 제목을 반복하지 말고, 자료의 구체적인 특징을 제목으로 써 주세요');
+      }
+      if (headline) officeHeadlines.add(headline);
     }
     for (const [field, rule] of Object.entries(tpl.fields)) {
       const v = copy[field];

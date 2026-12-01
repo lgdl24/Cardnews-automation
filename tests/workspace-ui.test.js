@@ -82,10 +82,11 @@ async function openOfficeDesk(page, name, room) {
 
 test('office roles show only active work and the full viewport is preserved', async (t) => {
  const old = { ...product, name: '이전 완성 작업', card_count: 5, png_count: 5, thumb: { file: 'card-01.png', v: 1 } };
+ const researched = { ...old, id: 'researched', name: '후기로 만든 완성 작업', glowif: { topic: 'sticky-finish' } };
  const running = { ...product, id: 'active', name: '현재 진행 중', stage: 'input', running: true };
  const page = await open(t, '/office', { width: 320, scheme: 'dark', studio: async (route) => {
   const endpoint = new URL(route.request().url()).pathname;
-  if (endpoint.endsWith('/products')) return route.fulfill({ json: { products: [old, running] } });
+  if (endpoint.endsWith('/products')) return route.fulfill({ json: { products: [old, researched, running] } });
   if (endpoint.endsWith('/glowif/research')) return route.fulfill({ status: 404, json: { error: 'Unavailable' } });
   return studioMock(route);
  } });
@@ -99,6 +100,11 @@ test('office roles show only active work and the full viewport is preserved', as
  const results = page.getByRole('dialog', { name: '결과물' });
  await results.getByRole('button', { name: /이전 완성 작업/ }).waitFor();
  assert.equal(await results.getByText('현재 진행 중').count(), 0);
+ await results.getByRole('button', { name: '후기 조사', exact: true }).click();
+ await results.getByRole('button', { name: /후기로 만든 완성 작업/ }).waitFor();
+ assert.equal(await results.getByText('이전 완성 작업').count(), 0);
+ await results.getByRole('button', { name: '직접 입력', exact: true }).click();
+ await results.getByRole('button', { name: /이전 완성 작업/ }).waitFor();
  assert.equal(await results.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth + 1), true);
  await noOverflow(page);
  await capture(page, 'office-results-mobile');
@@ -109,7 +115,7 @@ test('live Glowif search closes the staff dialog while the research status remai
  const page = await open(t, '/office', { width: 320, studio: async (route) => {
   const request = route.request();
   if (!new URL(request.url()).pathname.endsWith('/glowif/research')) return studioMock(route);
-  if (request.method() === 'POST') requested++;
+  if (request.method() === 'POST') { requested++; assert.equal(request.postDataJSON().make_cards, true); }
   return route.fulfill({ json: { status: requested ? 'running' : 'idle' } });
  } });
  await office2D(page);
@@ -182,6 +188,14 @@ test('selecting one PDF hands off the actual stages and sends five images to res
  await results.getByRole('button', { name: /PDF 자동 제작 제품/ }).click();
  await results.getByAltText('5번 카드', { exact: true }).waitFor();
  assert.equal(await results.locator('.office-result-grid img').count(), 5);
+ await results.getByRole('button', { name: '2번 카드 크게 보기' }).click();
+ await results.getByAltText('2번 카드 큰 미리보기').waitFor();
+ await results.getByRole('button', { name: '다음', exact: true }).click();
+ await results.getByAltText('3번 카드 큰 미리보기').waitFor();
+ const [png] = await Promise.all([page.waitForEvent('download'), results.getByRole('link', { name: 'PNG 다운로드' }).click()]);
+ assert.match(png.suggestedFilename(), /-card-03\.png$/);
+ const [zip] = await Promise.all([page.waitForEvent('download'), results.getByRole('button', { name: '전체 ZIP 다운로드' }).click()]);
+ assert.match(zip.suggestedFilename(), /-cards\.zip$/);
  await noOverflow(page);
 });
 

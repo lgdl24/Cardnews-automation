@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
+import { downloadBlob } from '../../lib/download';
+import { buildZip } from '../../lib/zip';
 import { pngUrl, studioFetch, usePolling, type ProductDetail, type ProductSummary } from '../../studio/api';
 
 interface Props {
@@ -14,31 +16,57 @@ export function isOfficeResult(product: ProductSummary) {
     !product.running && !product.queued && !product.ai_busy && (product.stage === 'approved' || !product.office_preview?.notice));
 }
 
+const sourceLabel = (p: ProductSummary) => p.glowif ? '후기 조사' : '직접 입력';
+type Filter = 'all' | 'research' | 'direct';
+
 export function OfficeResultsDialog({ products, loading, close }: Props) {
   const title = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const back = useRef<HTMLButtonElement>(null);
+  const [filter, setFilter] = useState<Filter>('all');
   const [selected, setSelected] = useState<ProductSummary | null>(null);
+  const [preview, setPreview] = useState<number | null>(null);
+  const [zipping, setZipping] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
   const detail = usePolling(
     () => selected ? studioFetch<ProductDetail>(`/products/${encodeURIComponent(selected.id)}`) : Promise.resolve(null),
     [selected?.id], () => null,
   );
   const result = detail.data?.id === selected?.id ? detail.data : null;
+  const visible = products.filter((p) => filter === 'all' || (filter === 'research') === Boolean(p.glowif));
+  const cards = result?.pngs ?? [];
+  const active = preview === null ? null : cards[preview];
+  const url = (card: { file: string; v: number }) => pngUrl(selected!.id, card.file, card.v);
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
   useEffect(() => {
     if (selected) {
       dialog.current?.scrollTo({ top: 0 });
       back.current?.focus();
     }
-  }, [selected]);
+  }, [selected, preview === null]);
+
   function dismiss() {
     dialog.current?.close();
     close();
   }
 
+  async function downloadAll() {
+    if (!selected || !cards.length || zipping) return;
+    const id = selected.id;
+    setZipping(true);
+    setDownloadError('');
+    try {
+      downloadBlob(await buildZip(cards.map((card) => ({ name: card.file, url: url(card) }))), `${id}-cards.zip`);
+    } catch {
+      setDownloadError('카드 파일을 받지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      setZipping(false);
+    }
+  }
+
   return (
     <dialog ref={dialog} className="office-dialog office-results-dialog" aria-labelledby={title}
-      onCancel={(event) => { event.preventDefault(); dismiss(); }}
+      onCancel={(event) => { event.preventDefault(); if (preview !== null) setPreview(null); else dismiss(); }}
       onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
       <div className="office-dialog-inner">
         <header className="office-dialog-head">
@@ -50,26 +78,55 @@ export function OfficeResultsDialog({ products, loading, close }: Props) {
         </header>
         {selected ? (
           <section className="office-result-detail">
-            <button type="button" ref={back} className="btn btn-small" onClick={() => setSelected(null)}><Icon name="back" size={16} /> 결과물 목록</button>
+            <div className="office-result-actions">
+              <button type="button" ref={back} className="btn btn-small" onClick={() => {
+                if (preview !== null) setPreview(null); else { setSelected(null); setDownloadError(''); }
+              }}><Icon name="back" size={16} /> {preview === null ? '결과물 목록' : '카드 모아보기'}</button>
+              {!!cards.length && <button type="button" className="btn btn-small btn-primary" onClick={downloadAll} disabled={zipping}>
+                <Icon name="download" size={16} /> {zipping ? '다운로드 준비 중' : '전체 ZIP 다운로드'}
+              </button>}
+            </div>
             <h3>{selected.name}</h3>
+            <span className="office-result-source">{sourceLabel(selected)}</span>
+            {downloadError && <p role="alert">{downloadError}</p>}
             {detail.error ? <p role="alert">카드 이미지를 불러오지 못했어요.</p>
               : !result ? <p role="status">카드 이미지를 불러오고 있어요.</p>
-                : <ol className="office-result-grid">{result.pngs.map(({ file, v }, index) => (
-                  <li key={file}>
-                    <img alt={`${index + 1}번 카드`} src={pngUrl(result.id, file, v)} loading="lazy" />
-                    <span>{index + 1}번 카드</span>
+              : preview !== null && active ? (
+                <div className="office-card-preview">
+                  <img alt={`${preview + 1}번 카드 큰 미리보기`} src={url(active)} />
+                  <div className="office-result-actions">
+                    <button type="button" className="btn btn-small" disabled={!preview} onClick={() => setPreview(preview - 1)}>이전</button>
+                    <span>{preview + 1} / {cards.length}</span>
+                    <button type="button" className="btn btn-small" disabled={preview + 1 === cards.length} onClick={() => setPreview(preview + 1)}>다음</button>
+                    <a className="btn btn-small" href={url(active)} download={`${selected.id}-${active.file}`}>PNG 다운로드</a>
+                  </div>
+                </div>
+              ) : (
+                <ol className="office-result-grid">{cards.map((card, index) => (
+                  <li key={card.file}>
+                    <button type="button" aria-label={`${index + 1}번 카드 크게 보기`} onClick={() => setPreview(index)}>
+                      <img alt={`${index + 1}번 카드`} src={url(card)} loading="lazy" />
+                      <span>{index + 1}번 카드 · 크게 보기</span>
+                    </button>
                   </li>
-                ))}</ol>}
+                ))}</ol>
+              )}
           </section>
         ) : (
           <section className="office-result-detail">
+            <div className="office-result-actions" role="group" aria-label="제작 출처">
+              {([['all', '전체'], ['research', '후기 조사'], ['direct', '직접 입력']] as const).map(([value, label]) => (
+                <button key={value} type="button" className={`btn btn-small${filter === value ? ' btn-primary' : ''}`}
+                  aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
+              ))}
+            </div>
             {loading && <p role="status">결과물을 불러오고 있어요.</p>}
-            {!loading && !products.length && <p className="office-muted">완성된 카드뉴스가 없어요.</p>}
-            <ul className="office-result-grid">{products.map((product) => (
+            {!loading && !visible.length && <p className="office-muted">이 출처에서 완성된 카드뉴스가 없어요.</p>}
+            <ul className="office-result-grid">{visible.map((product) => (
               <li key={product.id}>
                 <button type="button" onClick={() => setSelected(product)}>
                   {product.thumb && <img alt="" src={pngUrl(product.id, product.thumb.file, product.thumb.v)} loading="lazy" />}
-                  <strong>{product.name}</strong><span>카드 {product.png_count}장</span>
+                  <strong>{product.name}</strong><span>{sourceLabel(product)} · {product.png_count}장 · 상세 보기</span>
                 </button>
               </li>
             ))}</ul>

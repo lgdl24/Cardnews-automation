@@ -207,3 +207,9 @@
   .office-speech { padding: 7px 9px; }
   .office-speech p { font-size: .78rem; }
 }
+
+.office-result-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.office-result-source { display: inline-block; margin: 5px 0; color: var(--office-accent); font-size: .82rem; }
+.office-card-preview { max-width: 660px; margin: 10px auto 0; }
+.office-card-preview > img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 12px; }
+.office-card-preview .office-result-actions { margin-top: 10px; justify-content: center; }

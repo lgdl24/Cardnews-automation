@@ -121,7 +121,17 @@ function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: Revis
         <span className={`pill pill-${ws.tone}`}>{ws.label}</span>
       </header>
 
-      {p.glowif && <p className="notice notice-info"><Link to="/glowif">Glowif</Link> · {p.glowif.label} · AI-Hub 리뷰 {p.glowif.reviews.toLocaleString('ko-KR')}건, 상품명 {p.glowif.products.toLocaleString('ko-KR')}개에서 관련 표현을 찾았어요.</p>}
+      {p.glowif && <p className="notice notice-info"><Link to="/glowif">Glowif</Link> · {p.glowif.label} · {p.glowif.source === 'web-search' ? '공개 후기' : 'AI-Hub 리뷰'} {p.glowif.reviews.toLocaleString('ko-KR')}건, 상품명 {p.glowif.products.toLocaleString('ko-KR')}개에서 관련 표현을 찾았어요.</p>}
+      {!!p.glowif?.evidence?.length && (
+        <details className="fold">
+          <summary>후기 출처 확인</summary>
+          <ul className="fold-body">
+            {p.glowif.evidence.map(({ url, date }) => (
+              <li key={url}><a href={url} target="_blank" rel="noreferrer">{new URL(url).hostname} · {date}</a></li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <Stepper states={steps} />
 

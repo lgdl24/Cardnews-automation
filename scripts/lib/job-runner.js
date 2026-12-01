@@ -11,8 +11,7 @@
 const fs = require('fs');
 const { isDeepStrictEqual } = require('node:util');
 const { officePreviewOf } = require('./office-preview');
-const { glowifInfo, glowifPlan } = require('./glowif-product');
-const { topics: glowifTopics } = require('../../config/glowif.json');
+const { glowifInfo, glowifPlan, topicDefinition } = require('./glowif-product');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
@@ -393,13 +392,22 @@ async function runJob({
   let prompt = fillPrompt({ mode, kind, vars, root, overlayDir });
   if (mode === 'web' && officePreviewOf(productDir)?.pdf === true) {
     if (kind === 'copy') prompt = prompt.replace('사람이 웹에서', '오피스의 구성안 검증이 완료되어');
-    prompt += '\n\n[오피스 PDF 미리보기]\n자료에 사용 방법이 비어 있으면 analysis.usage는 빈 배열로 두고 사용 방법 카드를 만들지 않아요. 그 자리는 자료에 있는 특징, 패키지 등으로 구성해요. 제품 사진이 없으면 텍스트 중심 표지형·설명형을 사용하고, 제품 사진을 만들어내지 않아요. 원문에 없는 성분·효능·사용 순서를 추가하지 않아요.';
+    prompt += `
+
+[오피스 PDF 미리보기]
+- PDF에서 확인할 수 있는 가장 구체적인 특징을 한 가지 고르고, 나머지 근거를 중복되지 않는 관점으로 배분해요.
+- 1장은 제품과 소개의 초점, 2장은 가장 기억에 남길 특징, 3장은 다른 근거나 시각적 디테일, 4장은 확인된 사용법 또는 자료에 있는 구성 요소, 5장은 처음 메시지를 제품명과 함께 마무리해요.
+- '전면에 적힌 제품명', '한눈에 보는 제품 정보' 같은 편집용 제목 대신 기억할 수 있는 구체적인 명사와 대비를 써요. 은색 용기와 노란 라벨이 핵심이면 '은빛 위에 노란 포인트'처럼 표현해요.
+- 같은 특징을 말만 바꿔 여러 카드에서 반복하지 않아요. 근거가 적으면 새 주장을 만들기보다 여백·그래픽으로 장마다 호흡을 조절해요.
+- 사진이나 제품명에서 제형·사용감·효능·사용 순서를 추측하지 않아요. 사용 방법이 비어 있으면 analysis.usage를 빈 배열로 두고, 해당 장은 원문에 있는 특징이나 패키지의 별도 관점으로 구성해요.
+- 제품 사진이 없으면 텍스트 중심 표지형·설명형을 사용해요.`;
   }
   const glowif = mode === 'web' && glowifInfo(productDir);
   if (glowif) {
+    if (kind === 'copy' && officePreviewOf(productDir)?.pdf === false) prompt = prompt.replace('사람이 웹에서', '오피스의 구성안 검증이 완료되어');
     prompt += '\n\n[Glowif 가상 제품 제작 기준]\n가상 제품 설정을 원문 근거로 사용하고, 효능·성분·수치·비교·사용성 시험 결과를 추가하지 않아요. 1장은 상황과 제품명·답을 담은 부제, 2장은 직접 답하는 핵심 특징, 3장은 상세 특징, 4장은 사용법, 5장은 같은 문제와 답을 한 줄로 묶어요. 5장을 질문으로 끝내지 않아요. 1·2·5장은 공통 근거를 연결하고 1·5장에 ‘AI로 만든 가상 제품’ 배지를 넣어요. 제품 사진은 main.png만 사용해요. 제품의 특징과 사용법은 자연스럽게 소개해요.';
     if (kind === 'copy') {
-      const topic = glowifTopics.find((item) => item.id === glowif.topic);
+      const topic = topicDefinition(glowif);
       prompt += `\n승인된 구성안 안에서 쓸 수 있는 문구 후보(카드 순서대로): ${JSON.stringify(glowifPlan(topic).copy)}`;
     }
   }

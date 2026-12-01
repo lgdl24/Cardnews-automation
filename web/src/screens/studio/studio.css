@@ -1,5 +1,10 @@
 /* 작업실 (웹 모드 · 로컬 실행) — S1 목록 · S2 입력 · S3 제작 진행. 토큰은 styles/global.css */
 
+.glowif-research { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:14px; padding:18px; margin-block:4px 14px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); }
+.glowif-research-copy { min-width:0; }
+.glowif-research-copy p { margin:6px 0 0; }
+.glowif-research-copy a { display:inline-flex; align-items:center; gap:6px; margin-top:8px; }
+
 .claude-ready { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin: -8px 0 4px; }
 .claude-status { display: flex; align-items: flex-start; gap: 8px; }
 .claude-status svg { flex: none; margin-top: 2px; }

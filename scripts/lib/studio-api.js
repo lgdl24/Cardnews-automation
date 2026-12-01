@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 const aiCards = require('./ai-cards');
 const { glowifInfo } = require('./glowif-product');
+const { researchStatus } = require('./glowif-web');
 const brand = require('./brand');
 const { extractInput } = require('./extract-input');
 const { officePreviewPath, officePreviewOf } = require('./office-preview');
@@ -110,6 +111,7 @@ function createStudio({
   figmaExportFn,
   renderFn,
   aiCardFn,
+  glowifResearchFn,
   // 무드 '브랜드': 구성안 작업 전 브랜드 페이지 스냅샷, 문구·출력 작업 뒤 카드별 GPT 배경(A안, 글자는 코드). CARDNEWS_AI_BG=off 로 자동 배경 끔
   brandSnapshotFn,
   aiBgFn,
@@ -161,6 +163,36 @@ function createStudio({
 
   // 스크립트(check·validate·export)는 이 제품 폴더를 보도록 경로를 넘겨 별도 프로세스로 실행
   const scriptEnv = (extra = {}) => ({ ...process.env, CARDNEWS_PRODUCTS_DIR: productsDir, ...extra });
+  let glowifRun = null;
+  let glowifFailure = null;
+  function glowifStatus() {
+    const recorded = researchStatus(productsDir);
+    if (glowifRun && (!recorded.started_at || recorded.started_at < glowifRun)) {
+      return { status: 'running', step: 'discover', started_at: glowifRun, message: 'Codex 검색을 시작하고 있어요.' };
+    }
+    if (glowifFailure && (!recorded.started_at || recorded.started_at < glowifFailure.started_at)) return glowifFailure;
+    return recorded;
+  }
+  function startGlowifResearch({ makeCards = false } = {}) {
+    if (glowifRun || glowifStatus().status === 'running') throw new HttpError(409, 'Glowif 검색이 이미 실행 중이에요.');
+    const started = new Date().toISOString();
+    glowifRun = started;
+    glowifFailure = null;
+    const execute = glowifResearchFn || (() => new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [path.join(root, 'scripts', 'glowif.js'), '--web'], { cwd: root, env: scriptEnv(), stdio: 'ignore' });
+      child.on('error', reject);
+      child.on('close', (code) => code === 0 ? resolve() : reject(new Error('search failed')));
+    }));
+    Promise.resolve().then(execute).then(() => {
+      const result = researchStatus(productsDir);
+      if (makeCards && result.status === 'created' && result.started_at >= started && result.draft_id) {
+        startResearchCards(result.draft_id);
+      }
+    }).catch(() => {
+      glowifFailure = { status: 'failed', started_at: started, message: 'Glowif 검색 작업을 끝내지 못했어요. 보관한 후보는 다음 실행에서 이어 쓸 수 있어요.' };
+    }).finally(() => { glowifRun = null; });
+    return { status: 'running', step: 'discover', started_at: started, message: 'Codex 검색을 시작하고 있어요.' };
+  }
 
   function requireId(id) {
     if (!ID_RE.test(id || '')) throw new HttpError(400, '제품ID는 영문 소문자·숫자·하이픈만 쓸 수 있어요');
@@ -274,7 +306,7 @@ function createStudio({
 
   function productSummary(id) {
     const dir = productDir(id);
-    const glowif = glowifInfo(dir);
+    const { concept, ...glowif } = glowifInfo(dir) || {};
     const input = parseInput(fs.readFileSync(path.join(dir, 'input.md'), 'utf8'));
     const cards = readJsonSafe(path.join(dir, 'cards.json'));
     const events = readEventsFrom(logFile(id));
@@ -300,7 +332,7 @@ function createStudio({
       ...(preview ? { office_preview: preview } : {}),
       last_job: lastFinish ? { kind: lastFinish.kind || null, ok: Boolean(lastFinish.ok), error_code: lastFinish.error_code || null, ts: lastFinish.ts } : null,
       instagram: publisher.summary(id),
-      ...(glowif ? { glowif } : {}),
+      ...(glowif.source ? { glowif } : {}),
     };
   }
 
@@ -352,7 +384,7 @@ function createStudio({
       can_revise_final: !running && !aiBusy && stage === 'copy',
       can_export: !running && !aiBusy && stage === 'approved',
       can_render: !running && (stage === 'copy' || stage === 'approved'),
-      can_ai_card: !running && (stage === 'copy' || (!glowif && stage === 'approved')) && !(aiRuns.get(id) || {}).running,
+      can_ai_card: !running && (stage === 'copy' || (!glowif && officePreviewOf(dir)?.pdf !== true && stage === 'approved')) && !(aiRuns.get(id) || {}).running,
       can_ai_bg: !running && (stage === 'copy' || stage === 'approved') && !(bgRuns.get(id) || {}).running,
     };
   }
@@ -535,7 +567,7 @@ function createStudio({
         }
         if (summary && summary.ok && (kind === 'copy' || kind === 'revise')) {
           if (isBrand(readInputOf(id), readJsonSafe(path.join(productDir(id), 'cards.json')))) autoAiBg(id);
-          else if (!officePreview || readInputOf(id)?.images.some((image) => image.kind === '제품')) autoAiCard(id);
+          else autoAiCard(id);
         }
       })
       .catch((e) => {
@@ -549,7 +581,24 @@ function createStudio({
   }
 
   function pauseOfficePreview(id, memo) {
-    fs.writeFileSync(previewFile(id), JSON.stringify({ pdf: true, notice: memo }) + '\n');
+    fs.writeFileSync(previewFile(id), JSON.stringify({ pdf: officePreviewOf(productDir(id))?.pdf !== false, notice: memo }) + '\n');
+  }
+
+  function startResearchCards(id) {
+    requireProduct(id);
+    if (!glowifInfo(productDir(id))) return;
+    const { actions, validation } = productDetail(id);
+    if (!actions.can_approve_plan) return;
+    fs.writeFileSync(previewFile(id), JSON.stringify({ pdf: false, notice: null }) + '\n');
+    if (!validation || validation.errors.length || validation.cautions.length) {
+      pauseOfficePreview(id, '후기 근거와 구성안을 확인하지 못해 카드 제작을 멈췄어요.');
+      return;
+    }
+    try {
+      startJob(id, 'copy', null, { officePreview: true, beforeStart: () => appendEvent(id, 'plan_approved', { approved_by: 'automation' }) });
+    } catch (error) {
+      pauseOfficePreview(id, error.message);
+    }
   }
 
   function startOfficePreview(id) {
@@ -701,7 +750,7 @@ function createStudio({
     }));
     Promise.resolve(exec(id, { card, stale, onLine })).then(done, (e) => { onLine(`[오류] ${e.message}`); done({ ok: false }); });
   }
-  // 문구·출력 작업이 성공하면: 아직 없거나 문구가 바뀐 첫·마지막 카드를 GPT로 (뒤에서). 문구가 그대로면 아무것도 안 함
+  // 문구·출력 작업이 성공하면 제작 방식별로 필요한 GPT 카드를 뒤에서 만들어요.
   function autoAiCard(id) {
     if (!aiAuto || (aiRuns.get(id) || {}).running) return;
     const cards = readJsonSafe(path.join(productDir(id), 'cards.json'));
@@ -942,6 +991,10 @@ function createStudio({
 
     if (method === 'GET' && parts[0] === 'status' && parts.length === 1) {
       return send(res, 200, { ok: true, mode: 'web', claude: claudeStatus(), job: current ? publicJob(current) : null, jobs: jobsOverview(), deploy: deployStatus(), form: loadForm(), revision_types: readJson(path.join(root, 'config', 'revision-types.json')).types.map(({ code, label, example }) => ({ code, label, example })) });
+    }
+    if (parts[0] === 'glowif' && parts[1] === 'research' && parts.length === 2) {
+      if (method === 'GET') return send(res, 200, glowifStatus());
+      if (method === 'POST') return send(res, 202, startGlowifResearch({ makeCards: (await readBody(req))?.make_cards === true }));
     }
     if (method === 'GET' && parts[0] === 'products' && parts.length === 1) {
       const glowifOnly = url.searchParams.get('source') === 'glowif';

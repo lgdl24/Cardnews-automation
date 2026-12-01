@@ -57,7 +57,7 @@ export function OfficePage() {
   for (const item of products.filter(working)) {
     const owner = stageOwner(item);
     const message = item.queued ? '작업 차례를 기다리고 있어요.'
-      : owner === 'compliance' ? item.office_preview ? '자료 담당에게 받은 PDF의 근거와 구성안을 확인하고 있어요.' : '입력 근거와 구성안을 확인하고 있어요.'
+      : owner === 'compliance' ? item.office_preview?.pdf ? '자료 담당에게 받은 PDF의 근거와 구성안을 확인하고 있어요.' : '입력 근거와 구성안을 확인하고 있어요.'
         : item.ai_busy ? '카드 디자인을 완성하고 있어요.' : '검토한 구성안을 받아 문구와 카드 이미지를 만들고 있어요.';
     tasks[owner].push({ id: item.id, title: item.name, message, state: item.queued ? 'queued' : 'running' });
   }
@@ -72,7 +72,8 @@ export function OfficePage() {
   const anyTask = employees.find(({ id }) => tasks[id].length > 0);
   const speaker = employees.find(({ id }) => id === xfer) ?? anyTask;
   const task = speaker && (tasks[speaker.id].find(({ id }) => id === latest) ?? tasks[speaker.id][0]);
-  const notice = pdfError || (hit && !working(hit) ? hit.office_preview?.notice || (hit.last_job?.ok === false ? '카드 제작을 완료하지 못했어요.' : '') : '') || searchError;
+  const searchNotice = search.data?.status === 'failed' || search.data?.status === 'skipped' ? search.data.message : '';
+  const notice = pdfError || (hit && !working(hit) ? hit.office_preview?.notice || (hit.last_job?.ok === false ? '카드 제작을 완료하지 못했어요.' : '') : '') || searchError || searchNotice;
   const banner = notice || task?.message || (complete ? '카드 이미지를 결과물에 보냈어요.' : '');
   const speakerName = notice ? '오피스' : speaker?.name ?? '카드 제작';
 
@@ -120,7 +121,7 @@ export function OfficePage() {
     setStartingSearch(true);
     setSearchError('');
     try {
-      search.setData(await studioFetch<GlowifSearch>('/glowif/research', { method: 'POST', body: {} }));
+      search.setData(await studioFetch<GlowifSearch>('/glowif/research', { method: 'POST', body: { make_cards: true } }));
       list.refresh();
     } catch (error) {
       setSearchError(error instanceof Error ? error.message : '후기 검색을 시작하지 못했어요.');

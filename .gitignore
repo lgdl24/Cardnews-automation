@@ -4,6 +4,8 @@ products/*/.job.json
 products/.ig-publish-locks/
 products/glowif-*/
 products/.glowif-*.lock/
+products/.glowif-web/
+products/.glowif-web.lock.recover/
 .env
 /data/
 .DS_Store
