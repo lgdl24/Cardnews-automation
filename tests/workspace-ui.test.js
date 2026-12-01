@@ -64,6 +64,51 @@ test('guide, evaluation and project review routes work in dark mode at 320px',as
  }
  await page.goto(origin+'/',{waitUntil:'networkidle'});await capture(page,'library-mobile-dark');
 });
+
+test('office PDF demo assigns work, waits for human review, and preserves results and activity when reopened', async (t) => {
+ const mutations = [];
+ const page = await open(t, '/office', { studio: async (route) => {
+  if (route.request().method() !== 'GET') mutations.push(route.request().url());
+  await route.fulfill({ status: 404, json: { error: 'Unavailable' } });
+ } });
+ assert.equal(await page.getByRole('link', { name: '작업실에서 실제 PDF 올리기' }).getAttribute('href'), '/studio/new');
+ await page.getByRole('button', { name: '2D로 보기' }).click();
+ await page.getByRole('button', { name: 'PDF 제작 체험' }).click();
+ await page.getByRole('button', { name: '검토 내용 열기' }).click();
+ await page.getByText('아침에는 젤 타입 크림을 얇게 펴 발라요.').waitFor();
+ assert.equal(await page.getByRole('region', { name: '결과물' }).locator('li').count(), 0);
+ await page.getByRole('button', { name: '검토 확인' }).click();
+ await page.getByText('아침에 쓰는 젤크림', { exact: true }).waitFor();
+ assert.equal(await page.getByRole('region', { name: '결과물' }).locator('li').count(), 5);
+ await page.reload();
+ await page.getByText('아침에 쓰는 젤크림', { exact: true }).waitFor();
+ await page.getByRole('button', { name: '활동', exact: true }).click();
+ await page.getByText('사용자가 표현·근거를 확인했어요.').waitFor();
+ assert.deepEqual(mutations, []);
+});
+
+test('office preserves separate Glowif triggers and has a mobile review failure path', async (t) => {
+ const page = await open(t, '/office', { width: 320, scheme: 'dark' });
+ await page.getByRole('button', { name: '2D로 보기' }).click();
+ await page.getByRole('button', { name: '후기에서 제작 · Glowif' }).click();
+ assert.equal(await page.getByRole('link', { name: 'Glowif 작업실 열기' }).getAttribute('href'), '/glowif');
+ await page.getByRole('button', { name: '새벽 실행 체험' }).click();
+ await page.getByText('Glowif · 새벽 실행', { exact: true }).waitFor();
+ await page.getByRole('button', { name: '검토 내용 열기' }).click();
+ await page.getByRole('button', { name: '검토 확인' }).click();
+ await page.getByText('가상 제품의 제형 콘셉트').waitFor();
+ await page.getByRole('button', { name: '문구 오류 체험' }).click();
+ await page.getByText('Glowif · 즉시 검색', { exact: true }).waitFor();
+ await page.getByRole('button', { name: '검토 내용 열기' }).click();
+ await page.getByText('검토 결과 · 원문 근거 없음').waitFor();
+ assert.equal(await page.getByRole('button', { name: '검토 확인' }).count(), 0);
+ await page.getByRole('button', { name: '수정 요청', exact: true }).click();
+ await page.getByText('표현을 검토하고 업무를 다시 시작할 수 있어요.').waitFor();
+ assert.equal(await page.getByRole('region', { name: '결과물' }).locator('li').count(), 0);
+ await noOverflow(page);
+ await capture(page, 'office-mobile-review');
+});
+
 const status={ok:true,mode:'web',claude:{installed:true,version:'test',logged_in:true},form:require('../config/input-form.json'),revision_types:[{code:'LEN',label:'길이',example:'짧게'}],job:null,jobs:{running:null,queue:[]}};
 const product={id:'review',name:'검토 제품',brand:'Sample',stage:'copy',updated_at:'2026-11-03T00:00:00Z',running:false,input:{values:{},images:[],card_count:5},check:{errors:[],warnings:[],cautions:[]},cards:{...sample,stage:'copy'},validation:null,pngs:[],events:[],job:null,export:{listed:false,exported_at:null},actions:{running:false,can_revise_final:true,can_approve_final:true}};
 async function studioMock(route){

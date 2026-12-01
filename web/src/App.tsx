@@ -46,6 +46,7 @@ const router = createBrowserRouter(
             },
             { path: 'eval', element: <EvalDashboardPage /> },
             { path: 'compare', element: <VersionComparePage /> },
+            { path: 'office', lazy: async () => ({ Component: (await import('./screens/office/OfficePage')).OfficePage }) },
             { path: 'studio', element: <StudioHomePage /> },
             { path: 'glowif', element: <StudioHomePage glowifOnly /> },
             { path: 'studio/new', element: <ProductFormPage /> },

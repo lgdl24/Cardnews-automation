@@ -5,6 +5,7 @@ import { Icon, type IconName } from './Icon';
 
 const menu: { to: string; label: string; icon: IconName; match: (p: string) => boolean }[] = [
   { to: '/studio', label: '제작 작업실', icon: 'studio', match: (p) => p.startsWith('/studio') },
+  { to: '/office', label: 'AI 오피스', icon: 'monitor', match: (p) => p === '/office' },
   { to: '/glowif', label: 'Glowif', icon: 'layers', match: (p) => p === '/glowif' },
   { to: '/', label: '콘텐츠 라이브러리', icon: 'grid', match: (p) => p === '/' || p.startsWith('/projects') },
   { to: '/eval', label: '평가 대시보드', icon: 'chart', match: (p) => p.startsWith('/eval') },
