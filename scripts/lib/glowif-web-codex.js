@@ -47,6 +47,7 @@ async function codexJson(prompt, schema, { web = true, timeout = 150_000 } = {})
       child.stdin.end(prompt);
     });
     const visited = new Set();
+    const queries = new Set();
     let searched = false;
     for (const line of stream.split('\n')) {
       try {
@@ -54,6 +55,10 @@ async function codexJson(prompt, schema, { web = true, timeout = 150_000 } = {})
         if (event.type !== 'item.completed' || event.item.type !== 'web_search') continue;
         searched = true;
         const { action } = event.item;
+        const terms = action?.type === 'search' ? [action.query, ...(Array.isArray(action.queries) ? action.queries : [])] : [];
+        for (const term of [...terms, event.item.query]) {
+          if (typeof term === 'string' && term.trim() && term.length <= 220 && !/[\r\n@]|https?:\/\//iu.test(term)) queries.add(term.trim());
+        }
         if (['open_page', 'find_in_page'].includes(action?.type) && typeof action.url === 'string') visited.add(action.url);
         // 일부 CLI 버전의 페이지 열기는 action=other와 view 참조로 기록돼요.
         if (action?.type === 'other' && Array.isArray(event.item.results)) {
@@ -67,7 +72,7 @@ async function codexJson(prompt, schema, { web = true, timeout = 150_000 } = {})
     }
     if (web && !searched) throw new Error('실제 웹 검색 기록을 확인하지 못했어요. 서버의 Codex 웹 검색 설정을 확인해 주세요.');
     try {
-      return { result: JSON.parse(fs.readFileSync(resultFile, 'utf8')), visited };
+      return { result: JSON.parse(fs.readFileSync(resultFile, 'utf8')), visited, queries: [...queries].slice(0, 16) };
     } catch {
       throw new Error('Codex가 검색 결과를 읽을 수 있는 형식으로 돌려주지 않았어요.');
     }

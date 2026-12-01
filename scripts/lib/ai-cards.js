@@ -3,6 +3,7 @@
 //   - 신선도: 카드 문구·사진·템플릿으로 만든 key가 AI 카드를 만들 때와 같아야 씀 (문구를 고치면 다시 만들어야 함)
 //   - 적용: output/png/card-NN.png 를 AI 카드로 바꾸고, 템플릿 출력은 output/ai-card/template-card-NN.png 로 보관
 //   render.js(다시 출력해도 AI 카드 유지), ai-card.js(만든 뒤 바로 적용), 작업실·피그마 내보내기가 같이 씀
+const { officePreviewOf } = require('./office-preview');
 const { inheritGroup } = require('./common');
 const crypto = require('crypto');
 const { samePng } = require('./ai-disclosure');
@@ -14,7 +15,7 @@ const pad = (n) => String(n).padStart(2, '0');
 
 function aiTargets(cards, productDir) {
   const list = cards || [];
-  if (productDir && glowifInfo(productDir)) return list.map((c) => c.no);
+  if (productDir && (glowifInfo(productDir) || officePreviewOf(productDir)?.pdf === true)) return list.map((c) => c.no);
   const first = list[0];
   const last = list[list.length - 1];
   return [first, last].filter((c, i, arr) => c && arr.indexOf(c) === i).map((c) => c.no);
@@ -29,6 +30,17 @@ function cardKey(card, productDir) {
       const file = path.join(productDir, 'images', 'main.png');
       if (fs.existsSync(file)) hash.update(fs.readFileSync(file));
     }
+  }
+  if (productDir && officePreviewOf(productDir)?.pdf === true) {
+    hash.update(`office-series-v1:${card.no}:${card.role}`);
+    const cover = JSON.parse(fs.readFileSync(path.join(productDir, 'cards.json'), 'utf8')).cards[0];
+    hash.update(JSON.stringify(cover?.copy || {}));
+    if (cover && cover.no !== card.no) {
+      const reference = path.join(aiDirOf(productDir), `card-${pad(cover.no)}.png`);
+      if (fs.existsSync(reference)) hash.update(fs.readFileSync(reference));
+    }
+    const photo = path.join(productDir, 'images', 'pdf-product.png');
+    if (fs.existsSync(photo)) hash.update(fs.readFileSync(photo));
   }
   return hash.digest('hex').slice(0, 12);
 }
@@ -60,6 +72,20 @@ function staleTargets(productDir, cards) {
 // 출력 PNG에는 AI 표시 메타데이터(XMP)를 넣으므로 그림만 비교
 const sameFile = samePng;
 
+function restoreOfficeTemplates(productDir, report = readReport(productDir)) {
+  const dir = aiDirOf(productDir);
+  const pngDir = path.join(productDir, 'output', 'png');
+  for (const rec of report?.cards || []) {
+    if (!rec.ok || !/^card-\d{2}\.png$/.test(rec.file || '')) continue;
+    const final = path.join(pngDir, rec.file);
+    const backup = path.join(dir, `template-${rec.file}`);
+    if (fs.existsSync(backup) && sameFile(final, path.join(dir, rec.file))) {
+      fs.copyFileSync(backup, final);
+      inheritGroup(final);
+    }
+  }
+}
+
 // output/png 에 AI 카드 넣기. only: 이 번호들만 (render.js --card N)
 function applyAiCards(productDir, cards, { only = null } = {}) {
   const pngDir = path.join(productDir, 'output', 'png');
@@ -67,8 +93,18 @@ function applyAiCards(productDir, cards, { only = null } = {}) {
   const report = readReport(productDir);
   const applied = [];
   const stale = [];
-  for (const no of aiTargets(cards, productDir)) {
-    if (only && !only.includes(no)) continue;
+  const office = Boolean(officePreviewOf(productDir));
+  const numbers = aiTargets(cards, productDir);
+  if (office) {
+    const incomplete = cards.filter((card) => !freshRecord(productDir, card, report) ||
+      !fs.existsSync(path.join(pngDir, `card-${pad(card.no)}.png`))).map(({ no }) => no);
+    if (incomplete.length) {
+      restoreOfficeTemplates(productDir, report);
+      return { applied, stale: incomplete };
+    }
+  }
+  for (const no of numbers) {
+    if (!office && only && !only.includes(no)) continue;
     const card = cards.find((c) => c.no === no);
     const rec = freshRecord(productDir, card, report);
     if (!rec) { stale.push(no); continue; }
@@ -95,4 +131,4 @@ function appliedNumbers(productDir, cards) {
   });
 }
 
-module.exports = { aiTargets, cardKey, readReport, freshRecord, staleTargets, applyAiCards, appliedNumbers };
+module.exports = { aiTargets, cardKey, readReport, freshRecord, staleTargets, applyAiCards, appliedNumbers, restoreOfficeTemplates };

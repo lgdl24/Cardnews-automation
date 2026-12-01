@@ -8,19 +8,9 @@ import { ErrorState, Loading } from '../../components/StateView';
 import { Icon } from '../../components/Icon';
 import { formatDateTime } from '../../data/format';
 import { StudioOff } from './StudioCommon';
+import { productInputBody, type ProductImage as ImageRow, type ProductValues as Values } from '../../studio/product-input';
 import './studio.css';
 
-interface ImageRow {
-  file: string;
-  desc: string;
-  source: string;
-  usage: string;
-  kind: string; // 제품·제형·배경 (#74)
-  data?: string; // base64 (새로 고른 파일만)
-  preview?: string;
-}
-
-type Values = Record<string, string>;
 interface Draft { productId: string; values: Values; saved_at: string }
 
 export function ProductFormPage() {
@@ -166,13 +156,7 @@ function ProductForm({ form, editId }: { form: FormDef; editId?: string }) {
       return;
     }
     setSaving(true);
-    const body = {
-      id: productId,
-      values: Object.fromEntries(
-        fields.filter((f) => f.type !== 'images').map((f) => [f.key, f.type === 'list' ? (values[f.key] ?? '').split('\n').map((s) => s.replace(/^[-*]\s*/, '').trim()).filter(Boolean) : (values[f.key] ?? '')]),
-      ),
-      images: images.map(({ file, desc, source, usage, kind, data }) => ({ file, desc, source, usage, kind, data })),
-    };
+    const body = productInputBody(form, productId, values, images);
     try {
       const d = editId
         ? await studioFetch<ProductDetail>(`/products/${editId}/input`, { method: 'PUT', body })
@@ -336,7 +320,11 @@ function ProductForm({ form, editId }: { form: FormDef; editId?: string }) {
 
 // 자료로 채우기: 제품 소개 PDF·이미지·글을 올리면 내 컴퓨터의 Claude Code가 읽고 '제품 정보' 칸 초안을 채움.
 // 저장은 하지 않음 — 채워진 내용을 사람이 원문과 대조해 고친 뒤 저장해야 원문(input.md)이 됨
-function MaterialsFill({ fields, onFill, onAddImages }: { fields: FormField[]; onFill: (v: Values) => void; onAddImages: (files: FileList) => void }) {
+export function MaterialsFill({ fields, onFill, onAddImages, onReadingChange, readingElsewhere = false, pdfOnly = false }: {
+  fields: FormField[]; onFill: (v: Values) => void; onAddImages?: (files: FileList) => void;
+  onReadingChange?: (reading: boolean) => void; readingElsewhere?: boolean; pdfOnly?: boolean;
+}) {
+  const titleId = useId();
   const [files, setFiles] = useState<FileList | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ExtractResult | null>(null);
@@ -350,12 +338,16 @@ function MaterialsFill({ fields, onFill, onAddImages }: { fields: FormField[]; o
   }, [busy]);
   const imageFiles = files ? [...files].filter((f) => /\.(png|jpe?g)$/i.test(f.name)) : [];
   const run = async () => {
-    if (!files || !files.length) return;
+    if (!files?.length || busy || readingElsewhere) return;
     setBusy(true);
-    setStarted(Date.now());
+    onReadingChange?.(true);
+    const beginning = Date.now();
+    setStarted(beginning);
+    setNow(beginning);
     setError(null);
     setResult(null);
     try {
+      if (pdfOnly && [...files].some((f) => !/\.pdf$/i.test(f.name))) throw new Error('PDF 파일을 골라 주세요.');
       if ([...files].some((f) => f.size > 20 * 1024 * 1024)) throw new Error('자료는 파일당 20MB 이하로 올려 주세요.');
       const payload = await Promise.all([...files].map((f) => new Promise<{ name: string; data: string }>((resolve, reject) => {
         const reader = new FileReader();
@@ -376,33 +368,44 @@ function MaterialsFill({ fields, onFill, onAddImages }: { fields: FormField[]; o
       setError((err as Error).message);
     } finally {
       setBusy(false);
+      onReadingChange?.(false);
     }
   };
   const sec = started ? Math.round((now - started) / 1000) : 0;
+  const emptyPdf = pdfOnly && result && fields.every(({ key }) => {
+    const value = result.values[key];
+    return !(Array.isArray(value) ? value.join('') : value)?.trim();
+  });
   return (
-    <section className="materials-fill" aria-labelledby="materials-title">
+    <section className={pdfOnly ? 'materials-fill materials-pdf' : 'materials-fill'} aria-labelledby={titleId}>
       <div>
-        <h2 id="materials-title" className="panel-title">자료로 채우기 <em className="opt">선택</em></h2>
-        <p className="field-guide">제품 소개 PDF·이미지·글을 올리면 Claude가 읽고 '제품 정보' 칸을 채워요. 자료에 적힌 문장만 옮기고, 없는 내용은 비워 둬요. <strong>채워진 내용은 원문과 대조해 확인한 뒤 저장해 주세요.</strong></p>
+        <h2 id={titleId} className="panel-title">{pdfOnly ? '제품 PDF 올리기' : <>자료로 채우기 <em className="opt">선택</em></>}</h2>
+        {pdfOnly ? <p className="field-guide">제품 소개 PDF를 선택하면 Claude가 제품 정보를 찾아요.</p>
+          : <p className="field-guide">제품 소개 PDF·이미지·글을 올리면 Claude가 읽고 '제품 정보' 칸을 채워요. 자료에 적힌 문장만 옮기고, 없는 내용은 비워 둬요. <strong>채워진 내용은 원문과 대조해 확인한 뒤 저장해 주세요.</strong></p>}
       </div>
       <label className="btn file-btn">
-        <span><Icon name="doc" size={18} /> {files?.length ? [...files].map((f) => f.name).join(', ') : '자료 고르기'}</span>
-        <span className="muted">PDF·PNG·JPG·TXT·MD, 파일당 20MB</span>
-        <input type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.md,application/pdf,image/png,image/jpeg,text/plain,text/markdown" multiple onChange={(e) => { setFiles(e.target.files); setResult(null); }} />
+        {pdfOnly ? <>
+          <span className="materials-pdf-icon"><Icon name="doc" size={23} /></span>
+          <strong>{files?.length ? [...files].map((f) => f.name).join(', ') : 'PDF 고르기'}</strong>
+        </> : <span><Icon name="doc" size={18} /> {files?.length ? [...files].map((f) => f.name).join(', ') : '자료 고르기'}</span>}
+        <span className="muted">{pdfOnly ? 'PDF · 파일당 20MB' : 'PDF·PNG·JPG·TXT·MD, 파일당 20MB'}</span>
+        <input type="file" accept={pdfOnly ? '.pdf,application/pdf' : '.pdf,.png,.jpg,.jpeg,.txt,.md,application/pdf,image/png,image/jpeg,text/plain,text/markdown'}
+          multiple disabled={busy || readingElsewhere} onChange={(e) => { setFiles(e.target.files); setResult(null); }} />
       </label>
       <div className="action-bar" style={{ marginTop: 0 }}>
-        <button type="button" className="btn btn-primary" disabled={busy || !files || !files.length} onClick={run}>
-          {busy ? <><span className="spinner spinner-sm" aria-hidden="true" /> 자료 읽는 중 · {sec}초</> : '자료로 칸 채우기'}
+        <button type="button" className="btn btn-primary" disabled={busy || readingElsewhere || !files?.length} onClick={run}>
+          {busy ? <><span className="spinner spinner-sm" aria-hidden="true" /> 자료 읽는 중 · {sec}초</> : pdfOnly ? 'Claude에게 PDF 읽어 달라고 하기' : '자료로 칸 채우기'}
         </button>
-        {busy && <span className="muted" role="status">이 컴퓨터의 Claude Code가 읽고 있어요. 보통 1~3분 걸려요.</span>}
+        {(busy || readingElsewhere) && <span className="muted" role="status">Claude Code가 읽고 있어요. 보통 1~3분 걸려요.</span>}
       </div>
       {error && <p className="notice notice-error" role="alert">{error}</p>}
-      {result && (
+      {result && (!pdfOnly || emptyPdf || result.missing.length > 0 || result.warnings.length > 0) && (
         <div className="notice notice-info" role="status">
-          <p>제품 정보 칸을 채웠어요. 원문과 다른 곳이 없는지 확인해 주세요.</p>
+          {!pdfOnly && <p>제품 정보 칸을 채웠어요. 원문과 다른 곳이 없는지 확인해 주세요.</p>}
+          {emptyPdf && <p>PDF에서 제작에 쓸 제품 정보를 찾지 못했어요.</p>}
           {result.missing.length > 0 && <p>자료에서 찾지 못한 칸: {result.missing.join(', ')} — 직접 채워 주세요.</p>}
           {result.warnings.map((w) => <p key={w}>[경고] {w}</p>)}
-          {imageFiles.length > 0 && files && (
+          {imageFiles.length > 0 && files && onAddImages && (
             <div className="action-bar">
               <button type="button" className="btn btn-small" onClick={() => { const dt = new DataTransfer(); imageFiles.forEach((f) => dt.items.add(f)); onAddImages(dt.files); }}>
                 올린 이미지 {imageFiles.length}장을 이미지 칸에 추가

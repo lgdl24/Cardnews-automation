@@ -72,7 +72,7 @@
         "core_message": { "type": "string", "minLength": 1 },
         "core_evidence": { "$ref": "#/$defs/evidence", "minItems": 1 },
         "features": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/analysisItem" } },
-        "usage": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/analysisItem" } }
+        "usage": { "type": "array", "items": { "$ref": "#/$defs/analysisItem" } }
       }
     },
     "cards": {

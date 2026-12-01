@@ -27,6 +27,7 @@ import { StudioProductPage } from './screens/studio/StudioProductPage';
 
 const router = createBrowserRouter(
   [
+    { path: 'office', lazy: async () => ({ Component: (await import('./screens/office/OfficePage')).OfficePage }), errorElement: <RouteError /> },
     {
       element: <Layout />,
       children: [

@@ -85,7 +85,8 @@ async function checkCutout(file) {
 
 async function createDraft(stats, candidate, { image, productsDir = path.dirname(paths.product(candidate.topic.slug)) } = {}) {
   const { topic, reviews, products } = candidate;
-  const plan = glowifPlan(topic);
+  const editorial = stats.source === 'editorial-concept';
+  const plan = glowifPlan(topic, { editorial });
   const id = plan.cards.product_id;
   const target = path.join(productsDir, id);
   if (fs.existsSync(target)) {
@@ -121,7 +122,7 @@ async function createDraft(stats, candidate, { image, productsDir = path.dirname
     fs.writeFileSync(path.join(staged, 'input.md'), plan.input);
     fs.writeFileSync(path.join(staged, 'cards.json'), JSON.stringify(plan.cards, null, 2) + '\n');
     const marker = { source: stats.source, topic: topic.id, reviews, products, from: stats.from, to: stats.to };
-    if (stats.source === 'web-search') Object.assign(marker, { concept: topic, evidence: stats.evidence });
+    if (stats.source === 'web-search' || editorial) Object.assign(marker, { concept: topic, evidence: stats.evidence, run_id: stats.run_id });
     fs.writeFileSync(path.join(staged, MARKER), JSON.stringify(marker, null, 2) + '\n');
     const previous = process.env.CARDNEWS_PRODUCTS_DIR;
     process.env.CARDNEWS_PRODUCTS_DIR = lock;
@@ -162,8 +163,9 @@ function pickDaily(ranked, productsDir = productsRoot()) {
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { scan: { type: 'boolean' }, topic: { type: 'string' }, image: { type: 'string' }, daily: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, web: { type: 'boolean' }, aihub: { type: 'boolean' } },
+    options: { scan: { type: 'boolean' }, topic: { type: 'string' }, image: { type: 'string' }, daily: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, web: { type: 'boolean' }, aihub: { type: 'boolean' }, 'make-cards': { type: 'boolean' } },
   });
+  if (values['make-cards'] && !values.web) throw new Error('--make-cards는 --web과 함께 써요.');
   if (values.daily && (values.topic || values.image || values.scan)) throw new Error('--daily는 --topic·--image·--scan과 함께 쓰지 않아요.');
   if (values.web && (values.aihub || values.topic || values.image || values.scan)) throw new Error('--web은 파일 분석 옵션과 함께 쓰지 않아요.');
   if (values['dry-run'] && !values.daily && !values.web) throw new Error('--dry-run은 --daily 또는 --web과 함께 써요.');
@@ -175,7 +177,7 @@ async function main() {
       console.log(JSON.stringify(researchStatus(productsDir)));
       return;
     }
-    const result = await runResearch({ productsDir, createDraft, log: console.log });
+    const result = await runResearch({ productsDir, createDraft, log: console.log, makeCards: values['make-cards'] });
     if (result.status === 'busy') console.log('진행 중인 Glowif 검색이 있어요.');
     if (result.status === 'failed') process.exitCode = 1;
     return;

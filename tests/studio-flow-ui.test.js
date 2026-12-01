@@ -127,7 +127,7 @@ test('Glowif 검색 버튼은 실행 중 중복 클릭을 막고 새 구성안�
       return { status: 'created', pending: 2, ready: 1, draft_id: glowif.id };
     },
   });
-  await page.getByRole('button', { name: '지금 검색하고 초안 만들기' }).click();
+  await page.getByRole('button', { name: '지금 검색하고 카드 만들기' }).click();
   const button = page.getByRole('button', { name: '검색 작업 진행 중' });
   await button.waitFor();
   assert.equal(await button.isDisabled(), true);

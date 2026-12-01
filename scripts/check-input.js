@@ -8,6 +8,7 @@ const { COLOR_MODES } = require('./lib/color-mood');
 const AUTO_DESIGN = '자동 추천';
 const LEGACY_REQUIRED = { '제품 정보': ['제품 설명'] };
 const { loadForm, requiredFields, findField, findInstructionLike } = require('./lib/input-form');
+const { officePreviewOf } = require('./lib/office-preview');
 const { limitLines } = require('./lib/limits');
 const { brandDir, brandUrlOf, checkBrandUrl } = require('./lib/brand');
 
@@ -23,6 +24,7 @@ function checkInput(productId) {
   // 예전 양식(v1.5 이하)으로 만든 입력은 예전 필수 항목도 그대로 검사 (평가 입력·이전 제품의 결과가 바뀌지 않게)
   // v1.6부터 '제품 설명'은 '주요 특징'에 합쳐졌지만, '## 제품 설명' 칸이 있는 입력이면 비었을 때 INPUT_MISSING
   const required = requiredFields(form);
+  const pdfPreview = officePreviewOf(paths.product(productId))?.pdf === true;
   for (const [group, keys] of Object.entries(LEGACY_REQUIRED)) {
     const g = input.groups[group];
     if (g) for (const key of keys) if (key in g && !(required[group] || []).includes(key)) (required[group] = required[group] || []).splice(0, 0, key);
@@ -34,6 +36,7 @@ function checkInput(productId) {
       continue;
     }
     for (const key of keys) {
+      if (pdfPreview && group === '제품 정보' && ['사용 방법', '이미지'].includes(key)) continue;
       if (!(key in g)) report.error('INPUT_MISSING', `## ${key}`, '항목이 없어요');
       else if (!g[key]) report.error('INPUT_MISSING', `## ${key}`, '내용이 비어 있어요');
     }

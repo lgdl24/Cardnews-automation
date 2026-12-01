@@ -19,10 +19,10 @@
 | 이벤트 | 추가 필드 | 누가 남기나 (대화 / 웹 / 평가) |
 |---|---|---|
 | `input_submitted` | `form_started_at`(선택, 입력 작성을 시작한 시각) | Claude / 웹 제작 화면 / 평가 실행기 |
-| `job_started` | `kind`: `plan` · `copy` · `revise`, `executor`(웹·평가 모드: `claude-cli`) | Claude / 작업 실행기 / 작업 실행기 |
+| `job_started` | `kind`: `plan` · `copy` · `revise`, `executor`(기본 웹·평가 모드: `claude-cli`, Glowif 가상 기획 출력: `script`) | Claude / 작업 실행기 / 작업 실행기 |
 | `job_finished` | `kind`, `ok`, `error_code` | Claude / 작업 실행기 / 작업 실행기 |
 | `validate_result` | `check`: `data` · `layout`, `ok`, `error_codes`, `error_count`, `cards_with_errors`, `caution_count`, `stage`, `metrics`(data만), `rendered_cards`(layout만) | `validate`·`render` 스크립트 (세 모드 같음) |
-| `plan_approved` | `approved_by`(선택): `human`(기본) · `eval` | Claude / 웹 제작 화면(`human`) / 평가 실행기(`eval`) |
+| `plan_approved` | `approved_by`(선택): `human`(기본) · `eval` · `automation` | Claude / 웹 제작 화면(`human`) / 평가 실행기(`eval`) / 오피스 PDF 미리보기(`automation`) |
 | `final_approved` | `approved_by`(선택): `human`(기본) · `eval` | Claude / 웹 제작 화면(`human`) / (평가 모드는 남기지 않음) |
 | `design_selected` | `design`(고른 묶음), `from`(바꾸기 전 묶음, 없으면 `null`), `by`: `human` | (대화 모드는 cards.json을 직접 고침) / 웹 제작 화면 / (평가 모드에는 없음) — 구성안 확인 때 사람이 디자인 묶음을 바꿈 (#74) |
 | `published` | `channel`: `instagram`, `media_id`, `permalink`, `cards`(게시한 장수) | `npm run ig -- publish` (최종 승인·게시 전 점검 통과 뒤, 작업 밖이라 `job_id`는 `null`) |
@@ -30,7 +30,7 @@
 
 - 웹 모드·평가 모드(`CARDNEWS_MODE=web|eval`)에서는 `log.js`가 기록하지 않습니다. 작업 시작·끝은 작업 실행기(`scripts/lib/job-runner.js`)가, 입력·승인·수정 요청은 웹 모드는 웹 제작 화면(로컬 제작 API `scripts/lib/studio-api.js`)이, 평가 모드는 평가 실행기가 남깁니다. `validate_result`는 세 모드 모두 스크립트가 남깁니다.
 - 분석 코드(`scripts/lib/analysis.js`)는 `revision_requested`에 `cards`가 없으면 빈 배열(전체)로 읽습니다.
-- `approved_by`가 없으면 사람이 승인한 것으로 봅니다. 평가 실행의 자동 승인은 `eval`로 남겨 실제 제작과 구분합니다.
+- `approved_by`가 없으면 사람이 승인한 것으로 봅니다. 평가 실행의 자동 확인은 `eval`로 남깁니다. 오피스 PDF 제작에서 구성안이 검증을 통과해 카드 미리보기로 넘어갈 때는 `automation`으로 남깁니다. 오피스의 최종 승인은 사람이 합니다.
 - `validate`·`render`에 `--no-log`를 붙이거나 `CARDNEWS_NO_LOG=1`이면 기록하지 않습니다. (평가 실행기의 재검증용)
 - 유형 코드는 `config/revision-types.json`이 원본입니다.
 

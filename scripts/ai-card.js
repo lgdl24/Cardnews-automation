@@ -14,9 +14,10 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { paths, readJson, requireProductId, inheritGroup } = require('./lib/common');
+const { paths, loadInput, readJson, requireProductId, inheritGroup } = require('./lib/common');
+const { officePreviewOf } = require('./lib/office-preview');
 const { pad, launchBrowser } = require('./lib/card-html');
-const { cardKey, staleTargets, applyAiCards, aiTargets } = require('./lib/ai-cards');
+const { cardKey, staleTargets, applyAiCards, aiTargets, freshRecord, restoreOfficeTemplates } = require('./lib/ai-cards');
 const { glowifInfo, topicDefinition } = require('./lib/glowif-product');
 const { stampProduct } = require('./lib/ai-disclosure');
 
@@ -27,6 +28,11 @@ const LOCK = { maxDiff: 18, maxShift: 4, search: 24, step: 2 };
 const LAYOUT = {
   cover: { h: 0.5, cx: 0.5, bottom: 0.92, maxw: 0.52, text: 'top 38% of the image, centered', role: 'card-news cover' },
   closing: { h: 0.56, cx: 0.7, bottom: 0.9, maxw: 0.42, text: 'left 50% of the image, left-aligned, vertically centered', role: 'closing card of a card-news set' },
+  'office-1': { h: .53, cx: .73, bottom: .92, maxw: .35, text: 'hero cover with the headline on the left and a sculpted light field on the right' },
+  'office-2': { h: .43, cx: .31, bottom: .80, maxw: .34, text: 'feature spread with the headline right-aligned, and a cropped architectural plane on the left' },
+  'office-3': { text: 'asymmetrical editorial spread, with the title upper left and an abstract material or color study filling the bottom right' },
+  'office-4': { text: 'two-step or two-detail composition with large type and distinct zones, using non-literal shapes only as needed' },
+  'office-5': { text: 'typographic closing with a wide accent plane, a single clear statement, and an echo of the cover lighting' },
   'glowif-cover': { h: 0.33, cx: 0.73, bottom: 0.91, maxw: 0.39, text: 'upper half and left side; leave clear negative space' },
   'glowif-feature': { h: 0.54, cx: 0.5, bottom: 0.79, maxw: 0.65, text: 'headline at top and product name below the hero image' },
   'glowif-detail': { text: 'upper left; put an abstract texture study below and to the right' },
@@ -56,6 +62,22 @@ Use a bright milky background, dark ink, a single packaging-derived accent, gene
 Set only this exact approved Korean copy. Preserve spelling. Do not introduce additional claims, scores, certifications, endorsements or other words:
 ${textLines(copy)}
 No people, healthcare imagery, extra products or decorative numbers. Use the image generation tool for the design. Reply with only ./out.png.`;
+}
+
+function buildOfficePrompt(kind, copy, withProduct, hasReference) {
+  const source = withProduct
+    ? 'The first attachment is the locked original product photo. Preserve its exact position, size, silhouette, material color and label; keep text and effects away from it.'
+    : 'Use abstract materials and typography. Do not draw a bottle, jar, package, person or visual that implies an unverified product attribute.';
+  const reference = hasReference
+    ? 'Use the reference cover only for the palette, typography family, visual contrast and lighting. Ignore its layout, product content and text.'
+    : 'Establish a restrained premium skincare editorial identity using the visible package colors when supplied, luminous neutral lighting and one strong accent.';
+  return `$imagegen Create a square slide for one coordinated five-card skincare editorial. Save only ./out.png.
+${source}
+${reference}
+Use the same bold modern Korean sans-serif, clear hierarchy, accent and lighting throughout the series. For this individual slide, use this composition: ${LAYOUT[kind].text}. Use designed negative space and simple depth rather than repeated boxes or a plain text sheet.
+Typeset only these exact approved words. Preserve spelling and do not add claims, people, healthcare imagery, logos or other text:
+${textLines(copy)}
+Use the image tool for the image and reply only with ./out.png.`;
 }
 
 function buildPrompt(kind, copy) {
@@ -176,11 +198,11 @@ function codexImageEnv(env = process.env) {
   return Object.fromEntries(allow.filter((key) => env[key] !== undefined).map((key) => [key, env[key]]));
 }
 
-function runCodex(cwd, prompt, timeoutSec, { image = 'base.png', env = process.env } = {}) {
+function runCodex(cwd, prompt, timeoutSec, { image = 'base.png', reference = null, env = process.env } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
     const bin = defaultCodexBin(env);
-    const args = ['exec', '--skip-git-repo-check', '-s', 'workspace-write', ...(image ? ['-i', image] : [])];
+    const args = ['exec', '--skip-git-repo-check', '-s', 'workspace-write', ...[image, reference].filter(Boolean).flatMap((file) => ['-i', file])];
     // .js면 node로 실행 (Windows는 .js를 직접 실행하지 못함)
     const [cmd, cmdArgs] = /\.[cm]?js$/i.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
     const child = spawn(cmd, cmdArgs, { cwd, env });
@@ -252,19 +274,21 @@ function scaleBox(b, k) {
   return { x: Math.round(b.x * k), y: Math.round(b.y * k), w: Math.round(b.w * k), h: Math.round(b.h * k) };
 }
 
-async function makeCard({ page, card, kind, cut, dir, pdir, topic, tries, timeoutSec, log }) {
+async function makeCard({ page, card, kind, cut, dir, pdir, topic, office, reference, tries, timeoutSec, log }) {
   const box = cut && productBox(kind, cut.w, cut.h);
   const finalBox = box && scaleBox(box, FINAL / BASE);
-  const prompt = topic ? buildGlowifPrompt(kind, card.copy || {}, topic, Boolean(cut)) : buildPrompt(kind, card.copy || {});
+  const prompt = topic ? buildGlowifPrompt(kind, card.copy || {}, topic, Boolean(cut))
+    : office ? buildOfficePrompt(kind, card.copy || {}, Boolean(cut), Boolean(reference)) : buildPrompt(kind, card.copy || {});
   const record = { no: card.no, kind, key: cardKey(card, pdir), ok: false, file: null, text_checked: false, tries: [] };
   for (let t = 1; t <= tries; t++) {
     const cwd = path.join(dir, 'work', `card-${pad(card.no)}-try${t}`);
     fs.rmSync(cwd, { recursive: true, force: true });
     fs.mkdirSync(cwd, { recursive: true });
     if (cut) fs.writeFileSync(path.join(cwd, 'base.png'), Buffer.from(await page.evaluate(([c, b, s]) => window.makeBase(c, b, s), [cut.b64, box, BASE]), 'base64'));
+    if (reference) fs.copyFileSync(reference, path.join(cwd, 'reference.png'));
     fs.writeFileSync(path.join(cwd, 'prompt.txt'), prompt);
     log(`  ${card.no}번 ${t}차 생성 중… (보통 1~2분)`);
-    const r = await runCodex(cwd, prompt, timeoutSec, { image: cut ? 'base.png' : null, env: topic ? codexImageEnv() : process.env });
+    const r = await runCodex(cwd, prompt, timeoutSec, { image: cut ? 'base.png' : null, reference: reference ? 'reference.png' : null, env: topic || office ? codexImageEnv() : process.env });
     const gen = generatedPath(r.out, cwd);
     const attempt = { try: t, sec: r.sec, exit: r.code };
     if (!gen) {
@@ -311,10 +335,11 @@ async function run(id, { only = null, staleOnly = false, tries = 3, log = consol
   const cards = data.cards || [];
   const glowif = glowifInfo(pdir);
   const topic = topicDefinition(glowif);
-  if (topic && data.stage === 'approved') throw new Error('승인한 Glowif 이미지는 다시 만들 수 없어요.');
+  const office = officePreviewOf(pdir)?.pdf === true;
+  if ((topic || office) && data.stage === 'approved') throw new Error('승인한 카드 세트의 이미지는 다시 만들 수 없어요.');
   const apply = () => {
     const result = applyAiCards(pdir, cards);
-    if (topic && result.applied.length) {
+    if ((topic || office) && result.applied.length) {
       stampProduct(pdir, { productId: id, cards, imageCards: result.applied, only: result.applied, skillVersion: readJson(paths.config('skill-version.json')).version });
     }
     return result;
@@ -322,7 +347,7 @@ async function run(id, { only = null, staleOnly = false, tries = 3, log = consol
   const nos = aiTargets(cards, pdir);
   const targets = nos.map((no, i) => {
     const card = cards.find((c) => c.no === no);
-    return [card, topic ? `glowif-${card.role}` : i === 0 ? 'cover' : 'closing'];
+    return [card, topic ? `glowif-${card.role}` : office ? `office-${Math.min(i + 1, 5)}` : i === 0 ? 'cover' : 'closing'];
   });
   let list = only ? targets.filter(([c]) => c.no === only) : targets;
   if (staleOnly) { const st = staleTargets(pdir, cards); list = list.filter(([c]) => st.includes(c.no)); }
@@ -332,6 +357,9 @@ async function run(id, { only = null, staleOnly = false, tries = 3, log = consol
   fs.mkdirSync(dir, { recursive: true });
   const reportFile = path.join(dir, 'ai-card.json');
   const prev = fs.existsSync(reportFile) ? readJson(reportFile) : { cards: [] };
+  if (office && !freshRecord(pdir, cards[0], prev) && list[0][0].no !== cards[0].no) list.unshift(targets[0]);
+  if (officePreviewOf(pdir)) restoreOfficeTemplates(pdir, prev);
+  const officePhoto = office ? loadInput(id)?.images.find((image) => image.kind === '제품' && image.usage === '가능')?.file : null;
   const timeoutSec = Number(process.env.AI_CARD_TIMEOUT || 360);
   const browser = await launchBrowser();
   const results = [];
@@ -340,15 +368,22 @@ async function run(id, { only = null, staleOnly = false, tries = 3, log = consol
     await page.setContent('<!doctype html><title>ai-card</title>');
     await page.addScriptTag({ content: PAGE_FNS });
     for (const [card, kind] of list) {
-      const imgName = card.image || (!topic && cards.find((c) => c.image)?.image);
-      if (!imgName && !topic) throw new Error(`${card.no}번 카드에 제품 사진이 없어요`);
+      const needsCover = office && card.no !== cards[0].no;
+      const cover = needsCover ? freshRecord(pdir, cards[0], prev) : null;
+      if (needsCover && !cover) {
+        log('표지 디자인을 완성하지 못해서 나머지 장은 같은 템플릿 세트로 유지해요.');
+        break;
+      }
+      const imgName = office ? (card.no <= 2 ? officePhoto : null) : card.image || (!topic && cards.find((c) => c.image)?.image);
+      if (!imgName && !topic && !office) throw new Error(`${card.no}번 카드에 제품 사진이 없어요`);
       let cut = null;
       if (imgName) {
         const imgFile = path.join(pdir, 'images', imgName);
         const mime = /\.png$/i.test(imgName) ? 'image/png' : 'image/jpeg';
         cut = await page.evaluate((s) => window.cutout(s), `data:${mime};base64,${fs.readFileSync(imgFile).toString('base64')}`);
       }
-      const result = await makeCard({ page, card, kind, cut, dir, pdir, topic, tries, timeoutSec, log });
+      const reference = cover ? path.join(dir, cover.file) : null;
+      const result = await makeCard({ page, card, kind, cut, dir, pdir, topic, office, reference, tries, timeoutSec, log });
       results.push(result);
       prev.cards = [...prev.cards.filter((c) => c.no !== result.no), result].sort((a, b) => a.no - b.no);
       fs.writeFileSync(reportFile + '.tmp', JSON.stringify({ product_id: id, made_at: new Date().toISOString(), lock: LOCK, cards: prev.cards }, null, 2) + '\n');
@@ -376,4 +411,4 @@ if (require.main === module) {
     .catch((e) => { console.error(`[오류] ${e.message}`); process.exit(2); });
 }
 
-module.exports = { buildPrompt, buildGlowifPrompt, textLines, defaultCodexBin, codexImageEnv, runCodex, productBox, lockScore, generatedPath, LAYOUT, LOCK, PAGE_FNS, run };
+module.exports = { buildPrompt, buildGlowifPrompt, buildOfficePrompt, textLines, defaultCodexBin, codexImageEnv, runCodex, productBox, lockScore, generatedPath, LAYOUT, LOCK, PAGE_FNS, run };

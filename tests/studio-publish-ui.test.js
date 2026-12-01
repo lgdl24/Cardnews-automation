@@ -71,6 +71,8 @@ async function open(t, { ig, width = 1440, scheme = 'light', requests = [], onWr
     }
     if (u.pathname.endsWith('/status')) return route.fulfill({ json: status });
     if (u.pathname.endsWith('/jobs')) return route.fulfill({ json: status.jobs });
+    if (u.pathname.endsWith('/products')) return route.fulfill({ json: { products: [product] } });
+    if (u.pathname.endsWith('/glowif/research')) return route.fulfill({ status: 404, json: { error: 'Unavailable' } });
     if (u.pathname.endsWith('/instagram/account')) return route.fulfill({ json: { ok: true, username: 'glowif_lab', login: 'Unified Login', used: 1, total: 100 } });
     if (u.pathname.endsWith('/instagram')) return route.fulfill({ json: state.ig });
     return route.fulfill({ json: product });
@@ -147,6 +149,19 @@ test('예약: 시각을 고르고 확인하면 예약 요청, 예약 중에는 �
   await capture(page, 'scheduled');
   await Promise.all([page.waitForResponse((r) => r.url().endsWith('/schedule')), page.getByRole('button', { name: '예약 취소' }).click()]);
   assert.equal(requests[1].method, 'DELETE');
+});
+
+test('수동 작업실에서 게시 확인을 취소하면 게시 패널을 계속 볼 수 있어요', async (t) => {
+  const requests = [];
+  const { page } = await open(t, { ig: ready(), requests, width: 390 });
+  await page.getByRole('button', { name: '지금 게시', exact: true }).click();
+  const confirmation = page.getByRole('dialog', { name: '인스타에 지금 공개 게시할까요?' });
+  await confirmation.waitFor();
+  await page.keyboard.press('Escape');
+  await confirmation.waitFor({ state: 'hidden' });
+  await page.getByRole('heading', { name: '인스타 게시', exact: true }).waitFor();
+  assert.deepEqual(requests, []);
+  assert.equal(new URL(page.url()).pathname, '/studio/gel-cream');
 });
 
 test('결과 불분명은 확인 버튼만, 놓친 예약은 이유와 지우기, 게시 완료는 링크', async (t) => {

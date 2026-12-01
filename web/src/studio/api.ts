@@ -122,11 +122,14 @@ export interface ProductSummary {
   /** 대표 카드: 출력된 첫 PNG (없으면 null) */
   thumb?: { file: string; v: number } | null;
   png_count?: number;
+  ai_busy?: boolean;
+  office_preview?: { pdf?: boolean; notice: string | null; pending?: 'design' };
+  office_attention?: string;
   /** 마지막으로 끝난 작업 (job_finished 기록) */
   last_job?: { kind: JobKind | null; ok: boolean; error_code: string | null; ts: string } | null;
   /** 인스타 게시 요약 (게시 기록이 있을 때) */
   instagram?: { state: IgState | null; published: boolean; permalink: string | null; scheduled_at: string | null; schedule_state: string | null } | null;
-  glowif?: { source: 'aihub-71603' | 'web-search'; topic: string; label: string; reviews: number; products: number; from: string | null; to: string | null; evidence?: { url: string; date: string }[] };
+  glowif?: { source: 'aihub-71603' | 'web-search' | 'editorial-concept'; topic: string; label: string; reviews: number; products: number; from: string | null; to: string | null; evidence?: { url: string; date: string }[]; run_id?: string };
 }
 export interface GlowifResearchStatus {
   status: 'idle' | 'running' | 'skipped' | 'created' | 'failed';
@@ -139,6 +142,16 @@ export interface GlowifResearchStatus {
   pending?: number;
   ready?: number;
   draft_id?: string | null;
+  source?: 'web-search' | 'editorial-concept';
+}
+export interface GlowifResearchRun extends GlowifResearchStatus {
+  run_id: string;
+  started_at: string;
+  selection?: string;
+  search_interrupted?: boolean;
+  queries: string[];
+  checked_products: { brand: string; name: string; url: string }[];
+  findings: { product: string; url: string; date: string; note: string; issue: string; context: string }[];
 }
 export interface StudioCard {
   no: number;
@@ -188,7 +201,7 @@ export interface StudioEvent {
   cards?: number[];
   types?: string[];
   memo?: string;
-  approved_by?: 'human' | 'eval';
+  approved_by?: 'human' | 'eval' | 'automation';
   design?: string;
   from?: string | null;
 }
@@ -217,6 +230,7 @@ export interface ProductDetail extends ProductSummary {
     card_count: number | null;
   };
   check: Report;
+  office_ideas?: OfficePdfIdeas;
   cards: { stage: StudioStage; sources: Source[]; analysis: Analysis; cards: StudioCard[]; brand_mood?: BrandMood } | null;
   validation: (Report & { quality: { coverage: number | null; evidence_rate: number | null; caution: { total: number } | null } | null }) | null;
   pngs: { file: string; v: number }[];
@@ -331,6 +345,13 @@ export interface ExtractResult {
   missing: string[];
   warnings: string[];
   files: string[];
+  office_ideas?: OfficePdfIdeas;
+}
+type OfficePdfIdea = { title: string; direction: string; evidence: string | null };
+export interface OfficePdfIdeas {
+  features: OfficePdfIdea[];
+  usage: OfficePdfIdea[];
+  usage_missing: boolean;
 }
 
 export class StudioError extends Error {

@@ -122,7 +122,7 @@ function ProductTile({ p, s }: { p: ProductSummary; s: WorkStatus }) {
       <div className="studio-tile-body">
         <span className={`pill pill-${s.tone}`}>{s.label}</span>
         <strong className="studio-tile-name">{p.name}</strong>
-        {p.glowif && <span className="studio-tile-meta">{p.glowif.label} · {p.glowif.source === 'web-search' ? '공개 후기' : '리뷰'} {p.glowif.reviews.toLocaleString('ko-KR')}건 · 상품명 {p.glowif.products.toLocaleString('ko-KR')}개</span>}
+        {p.glowif && <span className="studio-tile-meta">{p.glowif.label} · {p.glowif.source === 'editorial-concept' ? '가상 기획' : `${p.glowif.source === 'web-search' ? '공개 후기' : '리뷰'} ${p.glowif.reviews.toLocaleString('ko-KR')}건 · 상품명 ${p.glowif.products.toLocaleString('ko-KR')}개`}</span>}
         <span className="studio-tile-meta">{[p.brand, p.id].filter(Boolean).join(' · ')}</span>
         {p.instagram && (p.instagram.scheduled_at || p.instagram.published || p.instagram.state === 'unknown') && (
           <span className="studio-tile-ig">

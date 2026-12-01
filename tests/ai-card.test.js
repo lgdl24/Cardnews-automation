@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { buildPrompt, productBox, lockScore, generatedPath, defaultCodexBin, LOCK } = require('../scripts/ai-card');
+const { buildPrompt, buildOfficePrompt, productBox, lockScore, generatedPath, defaultCodexBin, LOCK } = require('../scripts/ai-card');
 
 test('요청문: cards.json 문구를 그대로(줄 나눔 유지) 넣고, 제품 잠금·스크립트 금지 문장이 있음', () => {
   const p = buildPrompt('cover', { badge: 'SPF50+', title: '노란 톤은 잡고\n화사한 쿨톤으로', subtitle: '3중 기능성 워터풀 톤업 선크림(퍼플)' });
@@ -204,4 +204,46 @@ test('최종 카드 반영: 문구가 그대로인 AI 카드만 output/png에 �
   applyAiCards(dir, cards);
   assert.equal(fs.readFileSync(path.join(png, 'card-01.png'), 'utf8'), 'ai-1');
   assert.equal(fs.readFileSync(path.join(ai, 'template-card-01.png'), 'utf8'), 'template-1b');
+});
+
+test('오피스 2–4장은 표지의 색·글꼴을 공유하고 다른 구도를 사용해요', () => {
+  const feature = buildOfficePrompt('office-2', { title: '은빛 위에 노란 포인트' }, true, true);
+  const detail = buildOfficePrompt('office-3', { title: '모닝 세럼의 이름' }, false, true);
+  assert.match(feature, /locked original product photo/);
+  assert.match(feature, /reference cover only for the palette/);
+  assert.match(feature, /headline right-aligned/);
+  assert.match(feature, /은빛 위에 노란 포인트/);
+  assert.match(detail, /abstract material or color study/);
+  assert.match(detail, /Do not draw a bottle/);
+});
+
+test('오피스 카드 세트는 전부 최신일 때 적용하고, 중간 카드가 바뀌면 전체를 템플릿으로 돌려요', (t) => {
+  const { aiTargets, cardKey, applyAiCards, appliedNumbers } = require('../scripts/lib/ai-cards');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'office-series-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const png = path.join(dir, 'output', 'png');
+  const ai = path.join(dir, 'output', 'ai-card');
+  fs.mkdirSync(png, { recursive: true });
+  fs.mkdirSync(ai, { recursive: true });
+  const cards = [1, 2, 3, 4, 5].map((no) => ({ no, template: 'cover', copy: { title: `제목 ${no}` } }));
+  fs.writeFileSync(path.join(dir, 'cards.json'), JSON.stringify({ cards }));
+  fs.writeFileSync(path.join(dir, '.office-preview.json'), JSON.stringify({ pdf: true, notice: null }));
+  assert.deepEqual(aiTargets(cards, dir), [1, 2, 3, 4, 5]);
+  const records = cards.map((card) => {
+    const file = `card-0${card.no}.png`;
+    fs.writeFileSync(path.join(png, file), `template-${card.no}`);
+    fs.writeFileSync(path.join(ai, file), `ai-${card.no}`);
+    return { no: card.no, ok: true, file, key: cardKey(card, dir) };
+  });
+  const report = (selected) => fs.writeFileSync(path.join(ai, 'ai-card.json'), JSON.stringify({ cards: selected }));
+  report([records[0], records[4]]);
+  assert.deepEqual(applyAiCards(dir, cards), { applied: [], stale: [2, 3, 4] });
+  report(records);
+  assert.deepEqual(applyAiCards(dir, cards).applied, [1, 2, 3, 4, 5]);
+  assert.deepEqual(appliedNumbers(dir, cards), [1, 2, 3, 4, 5]);
+  cards[2].copy.title = '바뀐 제목';
+  assert.deepEqual(applyAiCards(dir, cards, { only: [3] }), { applied: [], stale: [3] });
+  for (const card of cards) assert.equal(fs.readFileSync(path.join(png, `card-0${card.no}.png`), 'utf8'), `template-${card.no}`);
+  fs.writeFileSync(path.join(ai, 'card-01.png'), '새 표지');
+  assert.deepEqual(applyAiCards(dir, cards), { applied: [], stale: [2, 3, 4, 5] });
 });

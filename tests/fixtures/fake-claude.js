@@ -40,6 +40,7 @@ process.stdin.on('end', () => {
   }
 
   const source = JSON.parse(fs.readFileSync(process.env.FAKE_CLAUDE_SOURCE, 'utf8'));
+  const revisedNo = scenario === 'office-caution' ? 1 : 3;
   let data;
   if (kind === 'plan' || (kind === 'revise' && reviseStage === 'plan')) {
     // 실제 Claude처럼 표지·마무리 카드는 근거 없이 (스키마상 선택)
@@ -47,8 +48,9 @@ process.stdin.on('end', () => {
     if (kind === 'revise') data.cards[0].intent += ' (수정됨)';
   } else {
     data = { ...source, stage: 'copy' };
-    if (kind === 'revise') data.cards[2].copy.title = '가볍게, 자연스럽게!';
+    if (kind === 'revise' && scenario !== 'office-caution') data.cards[2].copy.title = '가볍게, 자연스럽게!';
   }
+  if (scenario === 'office-caution' && kind === 'copy') data.cards[0].copy.title = '완벽한 톤업';
   if ('product_id' in data) data.product_id = id;
   if (scenario === 'bad-stage') data.stage = 'approved';
   emit({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: `products/${id}/cards.json` } }] } });
@@ -60,14 +62,14 @@ process.stdin.on('end', () => {
   if (data.stage === 'copy' || data.stage === 'approved') {
     const out = path.join(product, 'output');
     fs.mkdirSync(path.join(out, 'png'), { recursive: true });
-    const nos = kind === 'revise' ? [3] : data.cards.map((c) => c.no);
+    const nos = kind === 'revise' ? [revisedNo] : data.cards.map((c) => c.no);
     for (const no of nos) {
       const name = `card-${String(no).padStart(2, '0')}.png`;
       fs.copyFileSync(path.join(process.env.FAKE_CLAUDE_PNG_DIR, name), path.join(out, 'png', name));
     }
     const report = { product_id: id, rendered_at: new Date().toISOString(), results: nos.map((no) => ({ no, issues: [], overlaps: [] })) };
-    const file = kind === 'revise' ? 'render-report-card-03.json' : 'render-report.json';
-    tool(`npm run render -- ${id}${kind === 'revise' ? ' --card 3' : ''}`);
+    const file = kind === 'revise' ? `render-report-card-${String(revisedNo).padStart(2, '0')}.json` : 'render-report.json';
+    tool(`npm run render -- ${id}${kind === 'revise' ? ` --card ${revisedNo}` : ''}`);
     fs.writeFileSync(path.join(out, file), JSON.stringify(report, null, 2));
   }
   emit({ type: 'assistant', message: { content: [{ type: 'text', text: '작업을 마쳤어요.' }] } });
