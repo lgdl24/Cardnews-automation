@@ -1,5 +1,5 @@
 import {
-  AnimationMixer, Bone, MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3, type Texture,
+  AnimationMixer, Bone, Quaternion, SkinnedMesh, Vector3,
 } from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -11,22 +11,14 @@ function capture(bone: Bone): Pose {
   return { position: bone.position.clone(), rotation: bone.quaternion.clone() };
 }
 
-export function makeOfficeAvatar(asset: GLTF, height: number, outfit: Texture | undefined) {
+export function makeOfficeAvatar(asset: GLTF, height: number) {
   const scene = clone(asset.scene);
   const bones: Bone[] = [];
-  let costume: MeshStandardMaterial | undefined;
   scene.traverse((part) => {
     if (part instanceof Bone) bones.push(part);
     if (part instanceof SkinnedMesh) {
       // Imported bounds describe the bind pose, while seated limbs can extend further.
       part.frustumCulled = false;
-      if (outfit && part.material instanceof MeshStandardMaterial) {
-        costume = part.material.clone();
-        costume.map = outfit;
-        costume.roughness = .88;
-        costume.metalness = .15;
-        part.material = costume;
-      }
     }
   });
 
@@ -103,7 +95,8 @@ export function makeOfficeAvatar(asset: GLTF, height: number, outfit: Texture | 
     aim(forearm, hand, wrist.clone().add(new Vector3(0, .027 / fit.scale, 0)).sub(elbow));
     const lifted = forearm.quaternion.clone();
     aim(forearm, hand, wrist.sub(elbow));
-    aim(hand, limb('HandMiddle1'), new Vector3(-sign * .10, -.37, 1));
+    const finger = named.get(side + 'HandMiddle1');
+    if (finger) aim(hand, finger, new Vector3(-sign * .10, -.37, 1));
     typing.push({ index: bones.indexOf(forearm), lifted });
   }
 
@@ -114,8 +107,9 @@ export function makeOfficeAvatar(asset: GLTF, height: number, outfit: Texture | 
   const forearm = named.get('RightForeArm')!;
   aim(upperArm, forearm, new Vector3(-.33, -.34, .89));
   aim(forearm, receivingHand, new Vector3(.18, .24, .95));
-  aim(receivingHand, named.get('RightHandMiddle1')!, new Vector3(.08, -.09, 1));
+  const finger = named.get('RightHandMiddle1');
+  if (finger) aim(receivingHand, finger, new Vector3(.08, -.09, 1));
   const passingArm = [upperArm, forearm, receivingHand].map((bone) => ({ bone, reach: bone.quaternion.clone() }));
   restore(idle);
-  return { scene, fit, bones, idle, desk, typing, mixer, walk, costume, head, receivingHand, passingArm };
+  return { scene, fit, bones, idle, desk, typing, mixer, walk, head, receivingHand, passingArm };
 }

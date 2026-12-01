@@ -1,20 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
-import { useFrame, useLoader, useThree } from '@react-three/fiber';
-import { Euler, Group, Quaternion, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
+import { useFrame, useThree } from '@react-three/fiber';
+import { Euler, Group, Quaternion, Vector3 } from 'three';
 import manUrl from './assets/man.glb?url';
 import womanUrl from './assets/woman.glb?url';
-import slateUrl from './assets/slate.webp?url';
-import plumUrl from './assets/plum.webp?url';
+import materialsUrl from './assets/female-athlete.glb?url';
+import reviewerUrl from './assets/doctor.glb?url';
 import { deskSeat, useOfficeAsset } from './office-assets';
 import { makeOfficeAvatar } from './office-avatar-rig';
 import { approachStarts, arrives, handoffRoute, returns, returnStarts, soften, type HandoffProgress, type OfficeHands } from './OfficeHandoffMotion';
 import type { Employee, EmployeeStatus, OfficeHandoff } from './office-model';
 
 const looks = {
-  materials: { model: womanUrl, height: 1.99, outfit: plumUrl },
-  research: { model: manUrl, height: 2.02, outfit: undefined },
-  compliance: { model: manUrl, height: 1.98, outfit: slateUrl },
-  production: { model: womanUrl, height: 1.98, outfit: undefined },
+  materials: { model: materialsUrl, height: 1.96 },
+  research: { model: manUrl, height: 2.02 },
+  compliance: { model: reviewerUrl, height: 2.00 },
+  production: { model: womanUrl, height: 1.98 },
 };
 
 const seat = [deskSeat.x, deskSeat.z] as const;
@@ -38,20 +38,10 @@ export function OfficeCharacter({ employee, status, reducedMotion, labelAnchor, 
   const { invalidate } = useThree();
   const look = looks[employee.id];
   const asset = useOfficeAsset(look.model);
-  const [plum, slate] = useLoader(TextureLoader, [plumUrl, slateUrl]);
-  const outfit = look.outfit === plumUrl ? plum : look.outfit === slateUrl ? slate : undefined;
-  const rig = useMemo(() => {
-    if (outfit) {
-      outfit.colorSpace = SRGBColorSpace;
-      outfit.flipY = false;
-      outfit.needsUpdate = true;
-    }
-    return makeOfficeAvatar(asset, look.height, outfit);
-  }, [asset, look.height, outfit]);
+  const rig = useMemo(() => makeOfficeAvatar(asset, look.height), [asset, look.height]);
 
   useEffect(() => () => {
     rig.mixer.stopAllAction();
-    rig.costume?.dispose();
   }, [rig]);
   useLayoutEffect(() => {
     hands.current[employee.id] = rig.receivingHand;
@@ -76,12 +66,14 @@ export function OfficeCharacter({ employee, status, reducedMotion, labelAnchor, 
       if (labelAnchor.current) labelAnchor.current.position.y = (route.seated ? 1.77 : look.height + .18) + (route.seated ? stand * .40 : 0);
       if (walking) {
         const travel = returning ? 1 - soften(moment, returnStarts, returns) : soften(moment, approachStarts, arrives);
-        const firstLeg = travel <= route.split;
-        const start = firstLeg ? route.start : route.via;
-        const end = firstLeg ? route.via : route.meeting;
-        const part = firstLeg ? travel / route.split : (travel - route.split) / (1 - route.split);
-        avatar.position.copy(point.current.copy(start).lerp(end, part));
-        const direction = Math.atan2(end.x - start.x, end.z - start.z) + (returning ? Math.PI : 0);
+        let distance = travel * route.length;
+        let i = 0;
+        while (i < route.legs.length - 1 && distance > route.legs[i]!.length) {
+          distance -= route.legs[i++]!.length;
+        }
+        const leg = route.legs[i]!;
+        avatar.position.copy(point.current.copy(leg.begin).lerp(leg.end, Math.min(1, distance / leg.length)));
+        const direction = leg.angle + (returning ? Math.PI : 0);
         avatar.rotation.y = softAngle(avatar.rotation.y, direction, 1 - Math.exp(-dt * 15));
         if (!state.walking) rig.walk.reset().play();
         state.walking = true;

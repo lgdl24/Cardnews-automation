@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ACESFilmicToneMapping, Group, PerspectiveCamera, PMREMGenerator, Vector3 } from 'three';
+import { ACESFilmicToneMapping, Group, PerspectiveCamera, PMREMGenerator, Spherical, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Desk } from './OfficeFurnishings';
@@ -44,12 +44,14 @@ function CameraControls({ reset, room, reducedMotion }: Pick<SceneProps, 'reset'
   const controls = useRef<OrbitControls>(null);
   const goal = useRef<{ position: Vector3; target: Vector3 } | null>(null);
   const smoothVisit = useRef(false);
+  const currentOffset = useRef(new Spherical());
+  const goalOffset = useRef(new Spherical());
+  const offsetVector = useRef(new Vector3());
   useLayoutEffect(() => {
     const orbit = new OrbitControls(camera, gl.domElement);
     orbit.minPolarAngle = .52;
     orbit.maxPolarAngle = 1.23;
-    orbit.minAzimuthAngle = -.2;
-    orbit.maxAzimuthAngle = 1.22;
+    orbit.maxTargetRadius = 4.5;
     orbit.enablePan = true;
     orbit.panSpeed = .58;
     orbit.zoomSpeed = .76;
@@ -71,8 +73,10 @@ function CameraControls({ reset, room, reducedMotion }: Pick<SceneProps, 'reset'
     if (!orbit || !(camera instanceof PerspectiveCamera)) return;
     const station = employees.find((employee) => employee.id === room);
     const narrow = size.width < 660;
-    const target = station ? new Vector3(station.desk[0], 1.15, station.desk[1]) : new Vector3(.15, .27, -.4);
-    const offset = station ? new Vector3(4.05, 3.95, 7.15) : new Vector3(10.05, 10.45, 16.25);
+    const target = station ? new Vector3(station.desk[0], 1.15, station.desk[1]) : new Vector3(0, narrow ? .2 : -.56, .85);
+    const offset = station
+      ? new Vector3(station.desk[0] < 0 ? 3.7 : -3.7, 3.95, -5.45).applyAxisAngle(new Vector3(0, 1, 0), station.turn)
+      : new Vector3(8.9, 11.6, narrow ? 16.9 : 18.0);
     if (narrow) offset.multiplyScalar(station ? 1.12 : Math.min(2.26, Math.max(1.11, 1.04 / camera.aspect)));
     else if (!station && camera.aspect < 1.52) offset.multiplyScalar(1.07);
     const position = target.clone().add(offset);
@@ -83,6 +87,7 @@ function CameraControls({ reset, room, reducedMotion }: Pick<SceneProps, 'reset'
     if (!smoothVisit.current || reducedMotion) {
       goal.current = null;
       orbit.target.copy(target);
+      orbit.cursor.copy(target);
       camera.position.copy(position);
       orbit.update();
       camera.updateMatrixWorld();
@@ -102,9 +107,16 @@ function CameraControls({ reset, room, reducedMotion }: Pick<SceneProps, 'reset'
       orbit.target.copy(next.target);
       goal.current = null;
     } else {
-      camera.position.lerp(next.position, blend);
+      const current = currentOffset.current.setFromVector3(offsetVector.current.copy(camera.position).sub(orbit.target));
+      const end = goalOffset.current.setFromVector3(offsetVector.current.copy(next.position).sub(next.target));
+      const angle = end.theta - current.theta;
+      current.theta += Math.atan2(Math.sin(angle), Math.cos(angle)) * blend;
+      current.phi += (end.phi - current.phi) * blend;
+      current.radius += (end.radius - current.radius) * blend;
       orbit.target.lerp(next.target, blend);
+      camera.position.copy(orbit.target).add(offsetVector.current.setFromSpherical(current));
     }
+    orbit.cursor.copy(orbit.target);
     orbit.update();
     if (goal.current) invalidate();
   }, -2);
@@ -154,10 +166,10 @@ export default function OfficeScene({ room, statuses, select, labelFor, reset, r
   const progress = useRef(0);
   const transfer = reducedMotion ? undefined : handoff;
   return (
-    <Canvas shadows="percentage" frameloop="demand" dpr={[1, 1.4]} camera={{ fov: 42, near: .12, far: 175 }}
+    <Canvas shadows="percentage" frameloop="demand" dpr={[1, 1.4]} camera={{ fov: 42, near: .12, far: 225 }}
       gl={{ toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.04 }} fallback={fallback}>
       <color attach="background" args={['#555d85']} />
-      <fog attach="fog" args={['#8390b4', 56, 112]} />
+      <fog attach="fog" args={['#8b92a9', 35, 103]} />
       <hemisphereLight args={['#c7d5ff', '#8b6876', .91]} />
       <directionalLight castShadow position={[-12, 12.5, -5]} color="#ffd1a3" intensity={2.21}
         shadow-mapSize={[2048, 2048]} shadow-camera-left={-19} shadow-camera-right={19}

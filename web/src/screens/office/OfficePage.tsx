@@ -17,6 +17,7 @@ type Room = EmployeeId | 'overview';
 const pdfSteps = ['materials', 'compliance', 'production'] as const;
 const stageOwner = (item: ProductSummary) => item.stage === 'input' ? 'compliance' : 'production';
 const startWays = employees.filter(({ id }) => id === 'materials' || id === 'research');
+const floorOrder = [...employees].sort((a, b) => a.desk[1] - b.desk[1] || a.desk[0] - b.desk[0]);
 const noProducts: ProductSummary[] = [];
 
 class SceneBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
@@ -66,7 +67,7 @@ export function OfficePage() {
   const attentionCount = stopped + Number(Boolean(failedPdf || (pdfDraft && !pdfDraft.saved)));
   const hit = products.find((item) => item.id === latest);
   const activeEmployee = employees.find((employee) => employee.id === desk);
-  const displayed = room === 'overview' ? employees : employees.filter((employee) => employee.id === room);
+  const displayed = room === 'overview' ? floorOrder : employees.filter((employee) => employee.id === room);
 
   const tasks: Record<EmployeeId, OfficeTask[]> = { materials: [], research: [], compliance: [], production: [] };
   if (uploading) tasks.materials.push({ id: 'upload', title: uploading, message: 'PDF에서 제품 설명과 사진을 읽고 있어요.', state: 'running' });

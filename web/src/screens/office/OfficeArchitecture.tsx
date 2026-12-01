@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useThree } from '@react-three/fiber';
-import { BackSide, CanvasTexture, Color, DoubleSide, InstancedMesh, Matrix4, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, type ShaderMaterial } from 'three';
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { CanvasTexture, DoubleSide, Group, Matrix4, PlaneGeometry, RepeatWrapping, SRGBColorSpace, type ShaderMaterial } from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { Box, Cylinder, Decor, Plant, Rug } from './OfficeFurnishings';
 import chairUrl from './assets/chair.glb?url';
+import { OfficeSurroundings } from './OfficeSurroundings';
 
 const frame = '#303645';
 const stone = '#d8bda1';
@@ -155,91 +156,6 @@ function FloorReflection() {
   return reflection ? <primitive object={reflection} /> : null;
 }
 
-const skyVertex = 'varying vec3 dir; void main() { dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-const skyFragment = `
-  varying vec3 dir;
-  void main() {
-    vec3 d = normalize(dir);
-    vec3 horizon = vec3(.51, .52, .67);
-    vec3 zenith = vec3(.14, .22, .40);
-    vec3 base = mix(horizon, zenith, smoothstep(-.08, .6, d.y));
-    float afterglow = pow(max(dot(d, normalize(vec3(-.86, .03, -.48))), 0.0), 10.0);
-    base += afterglow * vec3(.29, .17, .095);
-    base = mix(base, vec3(.15, .19, .31), smoothstep(.05, .62, -d.y));
-    gl_FragColor = vec4(base, 1.0);
-  }`;
-
-const cityColours = ['#9899bc', '#c6b9d1', '#c2c9e4', '#aea6c2'];
-const city = [0, 1, 2, 3].flatMap((layer) => Array.from({ length: 24 }, (_, i) => ({
-  roof: -6.1 + ((i * 127 + layer * 57) % 57) / 4 + layer * .33,
-  width: 1.12 + ((i * 19 + layer * 7) % 27) / 11,
-  x: -38 + i * 3.28 + layer * 1.27 + ((i * 7) % 13) / 10,
-  z: -16 - layer * 8.4 - ((i * 7) % 5),
-  turn: (i % 4 - 1.5) * .09,
-  color: cityColours[(i + layer) % cityColours.length]!,
-}))).concat(Array.from({ length: 11 }, (_, i) => ({
-  roof: -7 + (i * 7 % 15), width: 1.38 + i % 4 * .31,
-  x: -14.9 - i * .65, z: -11 + i * 2.65, turn: .04, color: '#aaaac9',
-})));
-
-function Skyline() {
-  const facades = useRef<InstancedMesh>(null);
-  const caps = useRef<InstancedMesh>(null);
-  const invalidate = useThree((state) => state.invalidate);
-  const windows = useMemo(() => surfaceTexture((ctx, size) => {
-    ctx.fillStyle = '#37435e';
-    ctx.fillRect(0, 0, size, size);
-    const width = size / 7;
-    const height = size / 53;
-    for (let x = 0; x < 7; x++) for (let y = 0; y < 53; y++) {
-      const lit = (x * 29 + y * 7 + x * y * 2) % 25;
-      ctx.fillStyle = lit > 18 ? (lit % 2 ? '#f0c4a2' : '#9dc7eb') : lit < 7 ? '#6d7b99' : '#4e5f7c';
-      ctx.fillRect(x * width + width * .22, y * height + height * .23, width * .50, height * .43);
-    }
-  }), []);
-  useEffect(() => () => windows.dispose(), [windows]);
-  useLayoutEffect(() => {
-    const front = facades.current;
-    const top = caps.current;
-    if (!front || !top) return;
-    const transform = new Object3D();
-    city.forEach((tower, i) => {
-      const height = tower.roof + 28.5;
-      transform.rotation.y = tower.turn;
-      transform.scale.set(tower.width, height, tower.width * .82);
-      transform.position.set(tower.x, tower.roof - height / 2, tower.z);
-      transform.updateMatrix();
-      front.setMatrixAt(i, transform.matrix);
-      front.setColorAt(i, new Color(tower.color));
-      transform.scale.set(tower.width * 1.035, .14, tower.width * .86);
-      transform.position.y = tower.roof + .04;
-      transform.updateMatrix();
-      top.setMatrixAt(i, transform.matrix);
-    });
-    front.instanceMatrix.needsUpdate = true;
-    if (front.instanceColor) front.instanceColor.needsUpdate = true;
-    top.instanceMatrix.needsUpdate = true;
-    front.computeBoundingSphere();
-    top.computeBoundingSphere();
-    invalidate();
-  }, [invalidate]);
-  return <group>
-    <mesh renderOrder={-5}>
-      <sphereGeometry args={[126, 28, 14]} />
-      <shaderMaterial side={BackSide} depthWrite={false} fog={false} vertexShader={skyVertex} fragmentShader={skyFragment} />
-    </mesh>
-    <mesh position={[0, -28.5, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-      <planeGeometry args={[215, 220]} /><meshBasicMaterial color="#25344c" />
-    </mesh>
-    <instancedMesh ref={facades} args={[undefined, undefined, city.length]}>
-      <boxGeometry /><meshBasicMaterial map={windows} />
-    </instancedMesh>
-    <instancedMesh ref={caps} args={[undefined, undefined, city.length]}>
-      <boxGeometry /><meshBasicMaterial color="#4f5973" />
-    </instancedMesh>
-  </group>;
-}
-
 function Stairs() {
   const count = 14;
   const rise = 2.9 / count;
@@ -360,25 +276,30 @@ function Shelf({ x, z, turn = 0 }: { x: number; z: number; turn?: number }) {
 }
 
 export function OfficeArchitecture() {
+  const rearWall = useRef<Group>(null);
+  useFrame(({ camera }) => {
+    if (rearWall.current) rearWall.current.visible = camera.position.z > -8.1;
+  });
   return <>
-    <Skyline />
+    <OfficeSurroundings />
     <Box at={[0, -.22, 0]} size={[20.66, .42, 15.9]} color="#a79591" bevel={.055} />
-    <WindowWall at={[0, 0, -7.84]} width={20.45} modules={9} />
     <WindowWall at={[-10.22, 0, -1]} width={13.69} modules={6} turn={Math.PI / 2} />
-    <WindowWall at={[0, -3.05, 7.83]} width={20.6} modules={10} height={2.8} />
     <Limestone />
     <FloorReflection />
     <Railing at={[.28, 0, 7.75]} length={20.02} />
     <Railing at={[10.2, 0, 2.34]} length={10.9} turn={Math.PI / 2} />
     <Mezzanine />
-    <Box at={[-.65, 2.37, -7.52]} size={[6.28, 4.72, .38]} color="#523d3d" bevel={.043} />
-    {Array.from({ length: 39 }, (_, i) => <Box key={i} at={[-3.68 + i * .159, 2.35, -7.27]} size={[.088, 4.69, .204]} color={i % 3 === 0 ? '#986141' : timber} bevel={.011} cast={false} />)}
-    <Box at={[-.65, 3.35, -7.146]} size={[3.82, 2.46, .07]} color="#343547" bevel={.042} />
-    <OfficeSign />
-    {[-3.2, 1.84].map((x) => <group key={x}>
-      <Glow at={[x, 2.08, -7.12]} size={[.042, 2.67, .036]} />
-      <pointLight position={[x, 2.1, -6.73]} color="#ffad70" intensity={10} distance={3} decay={2} />
-    </group>)}
+    <group ref={rearWall}>
+      <WindowWall at={[0, 0, -7.84]} width={20.45} modules={9} />
+      <Box at={[-.65, 2.37, -7.52]} size={[6.28, 4.72, .38]} color="#523d3d" bevel={.043} />
+      {Array.from({ length: 39 }, (_, i) => <Box key={i} at={[-3.68 + i * .159, 2.35, -7.27]} size={[.088, 4.69, .204]} color={i % 3 === 0 ? '#986141' : timber} bevel={.011} cast={false} />)}
+      <Box at={[-.65, 3.35, -7.146]} size={[3.82, 2.46, .07]} color="#343547" bevel={.042} />
+      <OfficeSign />
+      {[-3.2, 1.84].map((x) => <group key={x}>
+        <Glow at={[x, 2.08, -7.12]} size={[.042, 2.67, .036]} />
+        <pointLight position={[x, 2.1, -6.73]} color="#ffad70" intensity={10} distance={3} decay={2} />
+      </group>)}
+    </group>
     <Lounge />
     <Boardroom />
     <Shelf x={-5.45} z={-6.84} />

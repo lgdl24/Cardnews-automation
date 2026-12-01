@@ -6,7 +6,7 @@ import { employees, HANDOFF_MS, type Employee, type EmployeeId, type OfficeHando
 export type OfficeHands = RefObject<Partial<Record<EmployeeId, Object3D>>>;
 export type HandoffProgress = RefObject<number>;
 
-const exits: Record<EmployeeId, number> = { materials: -1.91, research: 1.87, compliance: 1.87, production: -1.91 };
+const exits: Record<EmployeeId, number> = { materials: 1, research: -1, compliance: 1, production: -1 };
 export const soften = MathUtils.smootherstep;
 export const approachStarts = .095;
 export const arrives = .415;
@@ -19,16 +19,18 @@ export function handoffRoute(employee: Employee, transfer: OfficeHandoff, start:
   const direction = new Vector3(to.desk[0] - from.desk[0], 0, to.desk[1] - from.desk[1]).normalize();
   const isSender = employee.id === transfer.from;
   const offset = direction.clone().multiplyScalar(isSender ? -.42 : .42);
-  const meeting = new Vector3(.13 + offset.x - employee.desk[0], .015, 1.28 + offset.z - employee.desk[1]);
+  const meeting = new Vector3(offset.x - employee.desk[0], .015, 1.3 + offset.z - employee.desk[1]);
   const cos = Math.cos(employee.turn);
   const sin = Math.sin(employee.turn);
   meeting.set(meeting.x * cos - meeting.z * sin, meeting.y, meeting.x * sin + meeting.z * cos);
-  const via = new Vector3(exits[employee.id], .015, 1.48);
+  const exit = exits[employee.id] * 2.06;
+  const points = [start, new Vector3(exit, .015, 1.48), new Vector3(exit, .015, -.98), meeting];
   const facing = Math.atan2(direction.x, direction.z) - employee.turn + (isSender ? 0 : Math.PI);
-  const first = start.distanceTo(via);
-  const second = via.distanceTo(meeting);
-  const split = first / (first + second);
-  return { id: transfer.id, start, via, meeting, facing, split };
+  const legs = points.slice(1).map((end, i) => {
+    const begin = points[i]!;
+    return { begin, end, length: begin.distanceTo(end), angle: Math.atan2(end.x - begin.x, end.z - begin.z) };
+  });
+  return { id: transfer.id, start, meeting, facing, legs, length: legs.reduce((length, leg) => length + leg.length, 0) };
 }
 
 export function OfficeHandoffDocument({ transfer, hands, progress }: {
