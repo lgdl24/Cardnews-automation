@@ -149,12 +149,12 @@ sudo systemctl daemon-reload && sudo systemctl enable --now cardnews-deploy.time
 
 Codex 공개 웹 검색으로 가상 제품 초안을 최대 하나씩 만들어요(`docs/glowif.md`). 작업실의 **지금 검색하고 초안 만들기**에서도 같은 검색 기록을 써요. 기존 작업실 계정·제품 폴더·Codex 로그인을 사용해요.
 
-- 검색 기록은 제품 폴더의 숨김 하위 폴더 `.glowif-web/`에 저장해요. 기존 AI-Hub 리뷰 ZIP은 별도 파일 입력용이에요.
+- 검색 기록은 제품 폴더의 숨김 하위 폴더 `.glowif-web/`에 저장해요.
 - 서비스·타이머: `ops/kt/glowif/cardnews-glowif.{service,timer}` → `/etc/systemd/system/`, `systemctl enable --now cardnews-glowif.timer`. 자동 배포 대상이 아니라 바뀌면 직접 설치해요.
 - 확인: `systemctl list-timers cardnews-glowif.timer` · 기록 `journalctl -u cardnews-glowif -n 20`
 - 검색 상태만 보기: `sudo -u cardnews-studio env CARDNEWS_PRODUCTS_DIR=/var/lib/cardnews/products /opt/cardnews/runtime/node/bin/node /opt/cardnews/app/scripts/glowif.js --daily --dry-run`
 - 지금 한 번 실행: 작업실 버튼 또는 `sudo systemctl start cardnews-glowif`. 충분한 근거가 있으면 제품 누끼와 검토 대기 구성안을 만들어요.
-- 기존 서버의 서비스는 ZIP이 있는 동안 새 코드에서도 그대로 실행돼요. 새 서비스 파일을 설치해 `ConditionPathExists`를 제거한 뒤에는 ZIP 보관 위치와 무관하게 동작해요. 기존 타이머 시각은 유지해요.
+- 2026-12-01부터 `glowif.js`는 ZIP 경로를 받지 않아요. 서버에 예전 서비스 파일(ZIP 조건·ZIP 인자)이 남아 있으면 새벽 실행이 실패하니, 위 서비스 파일을 다시 설치하고 `systemctl daemon-reload`를 해요. 서버의 `/var/lib/cardnews/glowif/aihub-71603.zip`은 더 이상 쓰지 않아요.
 - 만드는 동안(`products/.glowif-*.lock`)에는 자동 배포를 미뤄요.
 
 ## 설치 후 확인

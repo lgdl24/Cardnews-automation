@@ -117,12 +117,12 @@ test('검색이 동시에 들어오면 하나만 실행하고 실패한 이미�
   assert.equal(next.ready, 1);
 });
 
-test('일일 실행은 기존 ZIP 인자가 있어도 웹 검색 상태를 보고, 버튼과 같은 서버 작업을 시작해요', async (t) => {
+test('일일 실행은 웹 검색 상태를 보고, 버튼과 같은 서버 작업을 시작해요', async (t) => {
   const productsDir = temp(t);
   const exec = (...args) => spawnSync(process.execPath, ['scripts/glowif.js', ...args], {
     cwd: path.resolve(__dirname, '..'), encoding: 'utf8', env: { ...process.env, CARDNEWS_PRODUCTS_DIR: productsDir },
   });
-  for (const args of [['--daily', '--dry-run'], ['/missing/historical.zip', '--daily', '--dry-run'], ['--web', '--dry-run']]) {
+  for (const args of [['--daily', '--dry-run'], ['--web', '--dry-run']]) {
     const r = exec(...args);
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(JSON.parse(r.stdout), { status: 'idle' });

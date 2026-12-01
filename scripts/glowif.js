@@ -1,9 +1,7 @@
-// 공개 후기 검색 또는 로컬 AI-Hub ZIP → 제품 누끼와 검토 대기 구성안.
+// 공개 후기 검색 → 제품 누끼와 검토 대기 구성안. (AI-Hub ZIP 입력은 2026-12-01에 뺐어요. 그때 만든 aihub-71603 초안은 glowif-product.js가 계속 인식해요)
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 const { parseArgs } = require('node:util');
-const { topics } = require('../config/glowif.json');
 const { MARKER, glowifInfo, glowifPlan } = require('./lib/glowif-product');
 const { paths, printReport, inheritGroup } = require('./lib/common');
 const { appendEvent } = require('./lib/events');
@@ -14,23 +12,6 @@ const { runCodex, generatedPath, codexImageEnv } = require('./ai-card');
 const { runResearch, researchStatus } = require('./lib/glowif-web');
 
 const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-
-function scan(file) {
-  const run = spawnSync(process.env.PYTHON_BIN || 'python3', [path.join(__dirname, 'glowif-scan.py'), path.resolve(file)], {
-    encoding: 'utf8', timeout: 60_000,
-  });
-  if (run.error || run.status !== 0) {
-    throw new Error('리뷰 ZIP을 읽지 못했어요. AI-Hub 스킨케어 라벨링 ZIP과 Python 3.11 이상을 확인해 주세요.');
-  }
-  return JSON.parse(run.stdout);
-}
-
-function candidates(stats) {
-  return stats.topics.map((hit) => ({
-    ...hit, topic: topics.find((topic) => topic.id === hit.id),
-    eligible: hit.reviews >= 5 && hit.products >= 3,
-  })).filter((hit) => hit.topic).sort((a, b) => b.products - a.products || b.reviews - a.reviews || a.id.localeCompare(b.id));
-}
 
 function cutoutPrompt(topic) {
   return `$imagegen Create one fictional GLOWIF Korean skincare product image. Packaging brief: ${topic.imageBrief}
@@ -149,72 +130,22 @@ async function createDraft(stats, candidate, { image, productsDir = path.dirname
 
 const productsRoot = () => path.dirname(paths.product('glowif-x'));
 
-/**
- * 매일 실행(#129): 근거 기준을 넘는 주제 중 아직 초안이 없는 첫 주제 하나만 고름.
- * 이미 만든 주제(같은 이름의 제품 폴더)와 다른 실행이 준비 중인 주제(잠금 폴더)는 건너뜀. 없으면 null
- */
-function pickDaily(ranked, productsDir = productsRoot()) {
-  return ranked.filter((hit) => hit.eligible).find((hit) => {
-    const id = `glowif-${hit.topic.slug}`;
-    return !fs.existsSync(path.join(productsDir, id)) && !fs.existsSync(path.join(productsDir, `.${id}.lock`));
-  }) || null;
-}
-
 async function main() {
-  const { values, positionals } = parseArgs({
-    allowPositionals: true,
-    options: { scan: { type: 'boolean' }, topic: { type: 'string' }, image: { type: 'string' }, daily: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, web: { type: 'boolean' }, aihub: { type: 'boolean' }, 'make-cards': { type: 'boolean' } },
+  const { values } = parseArgs({
+    options: { daily: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, web: { type: 'boolean' }, 'make-cards': { type: 'boolean' } },
   });
+  if (!values.web && !values.daily) throw new Error('사용법: npm run glowif -- --web | --daily [--dry-run] [--make-cards]');
   if (values['make-cards'] && !values.web) throw new Error('--make-cards는 --web과 함께 써요.');
-  if (values.daily && (values.topic || values.image || values.scan)) throw new Error('--daily는 --topic·--image·--scan과 함께 쓰지 않아요.');
-  if (values.web && (values.aihub || values.topic || values.image || values.scan)) throw new Error('--web은 파일 분석 옵션과 함께 쓰지 않아요.');
-  if (values['dry-run'] && !values.daily && !values.web) throw new Error('--dry-run은 --daily 또는 --web과 함께 써요.');
-  if (values.web || (values.daily && !values.aihub)) {
-    // 기존 KT 서비스 파일의 ZIP 인자 하나도 받아요. 병합 후 기존 타이머가 자동으로 웹 검색을 사용해요.
-    if (positionals.length > (values.daily && !values.web ? 1 : 0)) throw new Error('웹 검색에 별도 입력 파일을 지정하지 않아요.');
-    const productsDir = productsRoot();
-    if (values['dry-run']) {
-      console.log(JSON.stringify(researchStatus(productsDir)));
-      return;
-    }
-    const result = await runResearch({ productsDir, createDraft, log: console.log, makeCards: values['make-cards'] });
-    if (result.status === 'busy') console.log('진행 중인 Glowif 검색이 있어요.');
-    if (result.status === 'failed') process.exitCode = 1;
+  const productsDir = productsRoot();
+  if (values['dry-run']) {
+    console.log(JSON.stringify(researchStatus(productsDir)));
     return;
   }
-  if (positionals.length !== 1) throw new Error('사용법: npm run glowif -- --web | --daily | <AI-Hub ZIP> [--scan] [--topic 주제] [--image 투명PNG]');
-  const stats = scan(positionals[0]);
-  const ranked = candidates(stats);
-  console.log(`AI-Hub 리뷰 ${stats.reviews}건 · ${stats.from ?? '?'}~${stats.to ?? '?'}`);
-  for (const hit of ranked) {
-    console.log(`- ${hit.topic.label} (${hit.id}): 리뷰 ${hit.reviews}건 / 상품명 ${hit.products}개 → ${hit.topic.name}${hit.eligible ? '' : ' (근거 부족)'}`);
-  }
-  if (values.scan) return;
-  if (values.daily) {
-    const pick = pickDaily(ranked);
-    const eligible = ranked.filter((hit) => hit.eligible).length;
-    if (!pick) {
-      console.log(`오늘은 새로 만들 주제가 없어요. 근거가 충분한 주제 ${eligible}개 모두 초안이 있어요. 새 리뷰 자료가 들어오면 다시 찾아요.`);
-      return;
-    }
-    console.log(`오늘 만들 주제: ${pick.topic.label} (${pick.id}) → ${pick.topic.name}`);
-    if (values['dry-run']) return;
-    const result = await createDraft(stats, pick);
-    console.log(result.status === 'created' ? `구성안 검토 대기: /studio/${result.id}` : `이미 만든 주제예요: /studio/${result.id}`);
-    return;
-  }
-  const selected = values.topic ? ranked.find((hit) => hit.id === values.topic) : ranked.find((hit) => hit.eligible);
-  if (!selected && values.topic) throw new Error('목록에 있는 주제 ID를 입력해 주세요.');
-  if (!selected?.eligible) {
-    console.log('반복 근거가 충분한 주제가 없어 새 초안을 만들지 않았어요.');
-    return;
-  }
-  const result = await createDraft(stats, selected, { image: values.image && path.resolve(values.image) });
-  console.log(result.status === 'created'
-    ? `구성안 검토 대기: /studio/${result.id}`
-    : `이미 만든 주제예요: /studio/${result.id}`);
+  const result = await runResearch({ productsDir, createDraft, log: console.log, makeCards: values['make-cards'] });
+  if (result.status === 'busy') console.log('진행 중인 Glowif 검색이 있어요.');
+  if (result.status === 'failed') process.exitCode = 1;
 }
 
 if (require.main === module) main().catch((err) => { console.error(err.message); process.exitCode = 1; });
 
-module.exports = { scan, candidates, createDraft, cutoutPrompt, pickDaily, codexFailure };
+module.exports = { createDraft, cutoutPrompt, codexFailure };
