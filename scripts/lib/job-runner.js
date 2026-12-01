@@ -10,8 +10,7 @@
 // 이 파일은 환경변수·비밀 값을 출력하거나 기록하지 않는다.
 const fs = require('fs');
 const { isDeepStrictEqual } = require('node:util');
-const { glowifInfo, glowifPlan } = require('./glowif-product');
-const { topics: glowifTopics } = require('../../config/glowif.json');
+const { glowifInfo, glowifPlan, topicDefinition } = require('./glowif-product');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
@@ -394,7 +393,7 @@ async function runJob({
   if (glowif) {
     prompt += '\n\n[Glowif 가상 제품 제작 기준]\n가상 제품 설정을 원문 근거로 사용하고, 효능·성분·수치·비교·사용성 시험 결과를 추가하지 않아요. 1장은 상황과 제품명·답을 담은 부제, 2장은 직접 답하는 핵심 특징, 3장은 상세 특징, 4장은 사용법, 5장은 같은 문제와 답을 한 줄로 묶어요. 5장을 질문으로 끝내지 않아요. 1·2·5장은 공통 근거를 연결하고 1·5장에 ‘AI로 만든 가상 제품’ 배지를 넣어요. 제품 사진은 main.png만 사용해요. 제품의 특징과 사용법은 자연스럽게 소개해요.';
     if (kind === 'copy') {
-      const topic = glowifTopics.find((item) => item.id === glowif.topic);
+      const topic = topicDefinition(glowif);
       prompt += `\n승인된 구성안 안에서 쓸 수 있는 문구 후보(카드 순서대로): ${JSON.stringify(glowifPlan(topic).copy)}`;
     }
   }

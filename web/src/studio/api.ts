@@ -126,7 +126,19 @@ export interface ProductSummary {
   last_job?: { kind: JobKind | null; ok: boolean; error_code: string | null; ts: string } | null;
   /** 인스타 게시 요약 (게시 기록이 있을 때) */
   instagram?: { state: IgState | null; published: boolean; permalink: string | null; scheduled_at: string | null; schedule_state: string | null } | null;
-  glowif?: { source: 'aihub-71603'; topic: string; label: string; reviews: number; products: number; from: string | null; to: string | null };
+  glowif?: { source: 'aihub-71603' | 'web-search'; topic: string; label: string; reviews: number; products: number; from: string | null; to: string | null; evidence?: { url: string; date: string }[] };
+}
+export interface GlowifResearchStatus {
+  status: 'idle' | 'running' | 'skipped' | 'created' | 'failed';
+  step?: 'discover' | 'read' | 'draft';
+  started_at?: string;
+  finished_at?: string | null;
+  message?: string;
+  products?: number;
+  reviews?: number;
+  pending?: number;
+  ready?: number;
+  draft_id?: string | null;
 }
 export interface StudioCard {
   no: number;
