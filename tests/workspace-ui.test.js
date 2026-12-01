@@ -114,13 +114,24 @@ test('live Glowif search closes the staff dialog while the research status remai
  let requested = 0;
  const page = await open(t, '/office', { width: 320, studio: async (route) => {
   const request = route.request();
-  if (!new URL(request.url()).pathname.endsWith('/glowif/research')) return studioMock(route);
+  const pathname = new URL(request.url()).pathname;
+  if (pathname.endsWith('/glowif/research/history')) return route.fulfill({ json: { runs: [{
+   run_id: 'abcdef012345', started_at: '2026-12-01T03:00:00Z', status: 'created', source: 'editorial-concept', products: 1,
+   selection: '근거가 부족해 가상 기획으로 제작했어요.',
+   queries: ['최근 스킨케어 후기'], checked_products: [{ brand: 'Fixture', name: '시험 스킨케어', url: 'https://beauty.example.com/p/1' }],
+   findings: [{ product: '시험 스킨케어', date: '2026-11-29', url: 'https://reviews.example.com/r/1', note: '용기를 휴대하기 번거로웠어요.', issue: '용기 보관', context: '이동하거나 휴대함' }],
+  }] } });
+  if (!pathname.endsWith('/glowif/research')) return studioMock(route);
   if (request.method() === 'POST') { requested++; assert.equal(request.postDataJSON().make_cards, true); }
   return route.fulfill({ json: { status: requested ? 'running' : 'idle' } });
  } });
  await office2D(page);
  const research = await openOfficeDesk(page, '후기 조사', 'research');
- await research.getByRole('button', { name: '지금 공개 후기 검색' }).click();
+ await research.getByText('후기 조사 기록', { exact: true }).click();
+ await research.getByText('근거가 부족해 가상 기획으로 제작했어요.').waitFor();
+ await research.getByText('최근 스킨케어 후기', { exact: false }).waitFor();
+ assert.equal(await research.getByRole('link', { name: '시험 스킨케어 · 2026-11-29' }).getAttribute('href'), 'https://reviews.example.com/r/1');
+ await research.getByRole('button', { name: '후기 검색하고 카드 만들기' }).click();
  await research.waitFor({ state: 'hidden' });
  await page.locator('.office-speech').getByText('후기를 읽고', { exact: false }).waitFor();
  assert.equal(requested, 1);

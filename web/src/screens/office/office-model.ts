@@ -9,12 +9,6 @@ export type Employee = (typeof employees)[number];
 export type EmployeeId = Employee['id'];
 export type EmployeeStatus = 'idle' | 'queued' | 'running' | 'review' | 'done' | 'failed';
 
-export interface GlowifSearch {
-  status: 'idle' | 'running' | 'skipped' | 'created' | 'failed';
-  message?: string;
-  draft_id?: string | null;
-}
-
 export const employeeStatusLabel: Record<EmployeeStatus, string> = {
   idle: '대기', queued: '배정 대기', running: '작업 중', review: '검토 대기', done: '완료', failed: '수정 필요',
 };

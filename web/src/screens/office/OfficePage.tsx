@@ -1,11 +1,11 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../../components/Icon';
-import { studioFetch, usePolling, useStudioStatus, type ProductSummary } from '../../studio/api';
+import { studioFetch, usePolling, useStudioStatus, type ProductSummary, type GlowifResearchStatus } from '../../studio/api';
 import { OfficeWorkDialog, type OfficeTask } from './OfficeWorkDialog';
 import { OfficeResultsDialog, isOfficeResult } from './OfficeResultsDialog';
 import { createOfficePdf } from './office-pdf';
-import { employees, employeeStatusLabel, type EmployeeId, type EmployeeStatus, type GlowifSearch } from './office-model';
+import { employees, employeeStatusLabel, type EmployeeId, type EmployeeStatus } from './office-model';
 import './office.css';
 
 const OfficeScene = lazy(() => import('./OfficeScene'));
@@ -38,8 +38,8 @@ export function OfficePage() {
     () => connected ? studioFetch<{ products: ProductSummary[] }>('/products') : Promise.resolve(null),
     [connected], (value) => !connected ? null : value?.products.some(working) ? 1800 : 6500,
   );
-  const search = usePolling<GlowifSearch | null>(
-    () => connected ? studioFetch<GlowifSearch>('/glowif/research') : Promise.resolve(null),
+  const search = usePolling<GlowifResearchStatus | null>(
+    () => connected ? studioFetch<GlowifResearchStatus>('/glowif/research') : Promise.resolve(null),
     [connected], (value) => value?.status === 'running' ? 2000 : value ? 12000 : null,
   );
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -52,7 +52,7 @@ export function OfficePage() {
   const tasks: Record<EmployeeId, OfficeTask[]> = { materials: [], research: [], compliance: [], production: [] };
   if (uploading) tasks.materials.push({ id: 'upload', title: uploading, message: 'PDF에서 제품 설명과 사진을 읽고 있어요.', state: 'running' });
   if (startingSearch || search.data?.status === 'running') {
-    tasks.research.push({ id: 'search', title: 'Glowif 공개 후기', message: '후기를 읽고 반복되는 사용 불편을 찾고 있어요.', state: 'running' });
+    tasks.research.push({ id: 'search', title: 'Glowif 공개 후기', message: search.data?.message || '후기를 읽고 반복되는 사용 불편을 찾고 있어요.', state: 'running' });
   }
   for (const item of products.filter(working)) {
     const owner = stageOwner(item);
@@ -121,7 +121,7 @@ export function OfficePage() {
     setStartingSearch(true);
     setSearchError('');
     try {
-      search.setData(await studioFetch<GlowifSearch>('/glowif/research', { method: 'POST', body: { make_cards: true } }));
+      search.setData(await studioFetch<GlowifResearchStatus>('/glowif/research', { method: 'POST', body: { make_cards: true } }));
       list.refresh();
     } catch (error) {
       setSearchError(error instanceof Error ? error.message : '후기 검색을 시작하지 못했어요.');
@@ -206,7 +206,8 @@ export function OfficePage() {
       </nav>
       {activeEmployee && (
         <OfficeWorkDialog key={activeEmployee.id} employee={activeEmployee} tasks={tasks[activeEmployee.id]} ready={connected}
-          upload={upload} search={activeEmployee.id === 'research' && search.data ? startLiveSearch : null} close={() => setDesk(null)} />
+          upload={upload} search={activeEmployee.id === 'research' && search.data ? startLiveSearch : null}
+          searchFinished={search.data?.finished_at} close={() => setDesk(null)} />
       )}
       {showResults && <OfficeResultsDialog products={results} loading={connected && list.data === undefined && !list.error} close={() => setShowResults(false)} />}
     </main>

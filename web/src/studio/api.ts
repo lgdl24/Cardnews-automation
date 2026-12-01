@@ -128,7 +128,7 @@ export interface ProductSummary {
   last_job?: { kind: JobKind | null; ok: boolean; error_code: string | null; ts: string } | null;
   /** 인스타 게시 요약 (게시 기록이 있을 때) */
   instagram?: { state: IgState | null; published: boolean; permalink: string | null; scheduled_at: string | null; schedule_state: string | null } | null;
-  glowif?: { source: 'aihub-71603' | 'web-search'; topic: string; label: string; reviews: number; products: number; from: string | null; to: string | null; evidence?: { url: string; date: string }[] };
+  glowif?: { source: 'aihub-71603' | 'web-search' | 'editorial-concept'; topic: string; label: string; reviews: number; products: number; from: string | null; to: string | null; evidence?: { url: string; date: string }[]; run_id?: string };
 }
 export interface GlowifResearchStatus {
   status: 'idle' | 'running' | 'skipped' | 'created' | 'failed';
@@ -141,6 +141,16 @@ export interface GlowifResearchStatus {
   pending?: number;
   ready?: number;
   draft_id?: string | null;
+  source?: 'web-search' | 'editorial-concept';
+}
+export interface GlowifResearchRun extends GlowifResearchStatus {
+  run_id: string;
+  started_at: string;
+  selection?: string;
+  search_interrupted?: boolean;
+  queries: string[];
+  checked_products: { brand: string; name: string; url: string }[];
+  findings: { product: string; url: string; date: string; note: string; issue: string; context: string }[];
 }
 export interface StudioCard {
   no: number;

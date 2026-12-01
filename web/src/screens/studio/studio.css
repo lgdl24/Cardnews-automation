@@ -4,6 +4,9 @@
 .glowif-research-copy { min-width:0; }
 .glowif-research-copy p { margin:6px 0 0; }
 .glowif-research-copy a { display:inline-flex; align-items:center; gap:6px; margin-top:8px; }
+.glowif-history { margin-block:10px 0; overflow-wrap:anywhere; }
+.glowif-history .fold-body > details + details { border-top:1px solid var(--line); padding-top:8px; }
+.glowif-history .fold-body ul { margin-block:4px 10px; padding-inline-start:20px; }
 
 .claude-ready { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin: -8px 0 4px; }
 .claude-status { display: flex; align-items: flex-start; gap: 8px; }

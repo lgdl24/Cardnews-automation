@@ -3,6 +3,7 @@ import { Icon } from '../../components/Icon';
 import { downloadBlob } from '../../lib/download';
 import { buildZip } from '../../lib/zip';
 import { pngUrl, studioFetch, usePolling, type ProductDetail, type ProductSummary } from '../../studio/api';
+import { GlowifResearchHistory } from '../studio/GlowifResearchHistory';
 
 interface Props {
   products: ProductSummary[];
@@ -16,7 +17,7 @@ export function isOfficeResult(product: ProductSummary) {
     !product.running && !product.queued && !product.ai_busy && (product.stage === 'approved' || !product.office_preview?.notice));
 }
 
-const sourceLabel = (p: ProductSummary) => p.glowif ? '후기 조사' : '직접 입력';
+const sourceLabel = (p: ProductSummary) => p.glowif?.source === 'editorial-concept' ? '가상 기획' : p.glowif ? '후기 조사' : '직접 입력';
 type Filter = 'all' | 'research' | 'direct';
 
 export function OfficeResultsDialog({ products, loading, close }: Props) {
@@ -88,6 +89,7 @@ export function OfficeResultsDialog({ products, loading, close }: Props) {
             </div>
             <h3>{selected.name}</h3>
             <span className="office-result-source">{sourceLabel(selected)}</span>
+            {selected.glowif?.run_id && preview === null && <GlowifResearchHistory runId={selected.glowif.run_id} />}
             {downloadError && <p role="alert">{downloadError}</p>}
             {detail.error ? <p role="alert">카드 이미지를 불러오지 못했어요.</p>
               : !result ? <p role="status">카드 이미지를 불러오고 있어요.</p>

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type CSSProperties } from 'react';
 import { Icon } from '../../components/Icon';
+import { GlowifResearchHistory } from '../studio/GlowifResearchHistory';
 import { employeeStatusLabel, type Employee } from './office-model';
 
 export interface OfficeTask {
@@ -16,9 +17,10 @@ interface Props {
   close: () => void;
   upload: (file: File) => void;
   search: (() => void) | null;
+  searchFinished?: string | null;
 }
 
-export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search }: Props) {
+export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search, searchFinished }: Props) {
   const title = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const isMaterials = employee.id === 'materials';
@@ -62,7 +64,8 @@ export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search
             </label>
           ) : <p className="office-muted">작업실에 연결되면 PDF를 올릴 수 있어요.</p>)}
           {employee.id === 'research' && !tasks.length && !search && <p className="office-muted">후기 검색 연결을 확인하고 있어요.</p>}
-          {search && !tasks.length && <button type="button" className="btn btn-primary" onClick={search}>지금 공개 후기 검색</button>}
+          {search && !tasks.length && <button type="button" className="btn btn-primary" onClick={search}>후기 검색하고 카드 만들기</button>}
+          {employee.id === 'research' && search && <GlowifResearchHistory updated={searchFinished} />}
         </section>
       </div>
     </dialog>

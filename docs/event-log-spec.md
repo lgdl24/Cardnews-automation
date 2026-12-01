@@ -19,7 +19,7 @@
 | 이벤트 | 추가 필드 | 누가 남기나 (대화 / 웹 / 평가) |
 |---|---|---|
 | `input_submitted` | `form_started_at`(선택, 입력 작성을 시작한 시각) | Claude / 웹 제작 화면 / 평가 실행기 |
-| `job_started` | `kind`: `plan` · `copy` · `revise`, `executor`(웹·평가 모드: `claude-cli`) | Claude / 작업 실행기 / 작업 실행기 |
+| `job_started` | `kind`: `plan` · `copy` · `revise`, `executor`(기본 웹·평가 모드: `claude-cli`, Glowif 가상 기획 출력: `script`) | Claude / 작업 실행기 / 작업 실행기 |
 | `job_finished` | `kind`, `ok`, `error_code` | Claude / 작업 실행기 / 작업 실행기 |
 | `validate_result` | `check`: `data` · `layout`, `ok`, `error_codes`, `error_count`, `cards_with_errors`, `caution_count`, `stage`, `metrics`(data만), `rendered_cards`(layout만) | `validate`·`render` 스크립트 (세 모드 같음) |
 | `plan_approved` | `approved_by`(선택): `human`(기본) · `eval` · `automation` | Claude / 웹 제작 화면(`human`) / 평가 실행기(`eval`) / 오피스 PDF 미리보기(`automation`) |

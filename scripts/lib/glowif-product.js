@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { topics } = require('../../config/glowif.json');
 const { conceptOf, publicUrl } = require('./glowif-web-topics');
+const { editorialSlug, validRunId } = require('./glowif-concepts');
 
 const MARKER = 'glowif.json';
 const roles = ['cover', 'feature', 'detail', 'usage', 'closing'];
@@ -9,15 +10,19 @@ const roles = ['cover', 'feature', 'detail', 'usage', 'closing'];
 function glowifInfo(dir) {
   try {
     const data = JSON.parse(fs.readFileSync(path.join(dir, MARKER), 'utf8'));
-    const web = data.source === 'web-search';
+    const editorial = data.source === 'editorial-concept';
+    const web = data.source === 'web-search' || editorial;
     const topic = web ? conceptOf(data.concept, data.concept || {}) : topics.find((entry) => entry.id === data.topic);
-    if ((!web && data.source !== 'aihub-71603') || !topic || data.topic !== topic.id || path.basename(dir) !== `glowif-${topic.slug}`) return null;
-    if (![data.reviews, data.products].every((n) => Number.isSafeInteger(n) && n > 0)) return null;
+    if ((!web && data.source !== 'aihub-71603') || !topic || data.topic !== topic.id) return null;
+    if (editorial && !validRunId(data.run_id)) return null;
+    const slug = editorial ? editorialSlug(topic.id, data.run_id) : topic.slug;
+    if (path.basename(dir) !== `glowif-${slug}`) return null;
+    if (![data.reviews, data.products].every((n) => Number.isSafeInteger(n) && (editorial ? n === 0 : n > 0))) return null;
     const date = (s) => /^\d{8}$/.test(s) ? s : null;
     const summary = { source: data.source, topic: topic.id, label: topic.label, reviews: data.reviews, products: data.products, from: date(data.from), to: date(data.to) };
     if (!web) return summary;
     const evidence = Array.isArray(data.evidence) ? data.evidence.slice(0, 8).map((row) => ({ url: publicUrl(row?.url), date: /^\d{4}-\d{2}-\d{2}$/.test(row?.date) ? row.date : null })).filter((row) => row.url && row.date) : [];
-    return { ...summary, concept: topic, evidence };
+    return { ...summary, concept: { ...topic, slug }, evidence: editorial ? [] : evidence, ...(validRunId(data.run_id) ? { run_id: data.run_id } : {}) };
   } catch {
     return null;
   }
@@ -25,7 +30,7 @@ function glowifInfo(dir) {
 
 const topicDefinition = (info) => info?.concept || topics.find((entry) => entry.id === info?.topic);
 
-function glowifPlan(topic) {
+function glowifPlan(topic, { editorial = false } = {}) {
   const features = [
     `‘${topic.situation}’를 다루는 가상 제품이에요.`,
     `${topic.feature}이에요.`,
@@ -88,7 +93,7 @@ ${usage}
 # 제작 조건
 
 ## 콘텐츠 목적
-리뷰에서 반복된 사용 상황을 바탕으로 Glowif 가상 제품을 소개해요.
+${editorial ? '일상적인 사용 장면을 상상해 기획한 Glowif 가상 제품을 소개해요.' : '리뷰에서 반복된 사용 상황을 바탕으로 Glowif 가상 제품을 소개해요.'}
 
 ## 카드 수
 5

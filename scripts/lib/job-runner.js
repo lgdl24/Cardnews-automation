@@ -9,17 +9,18 @@
 //
 // 이 파일은 환경변수·비밀 값을 출력하거나 기록하지 않는다.
 const fs = require('fs');
-const { isDeepStrictEqual } = require('node:util');
+const { isDeepStrictEqual, promisify } = require('node:util');
 const { officePreviewOf } = require('./office-preview');
 const { glowifInfo, glowifPlan, topicDefinition } = require('./glowif-product');
 const os = require('os');
 const path = require('path');
-const { spawn, spawnSync } = require('child_process');
+const { execFile, spawn, spawnSync } = require('child_process');
 const { readJson, inheritGroup } = require('./common');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const JOB_KINDS = ['plan', 'copy', 'revise'];
 const MODES = { web: '웹 모드', eval: '평가 모드' };
+const execFileAsync = promisify(execFile);
 
 // 작업 폴더에 복사할 규칙 한 벌과, 그중 빼는 것 (프로젝트 개발 문서·개인 설정)
 const RULE_ENTRIES = ['CLAUDE.md', '.claude', 'config', 'docs', 'templates', 'scripts', 'schemas', 'package.json'];
@@ -403,7 +404,8 @@ async function runJob({
 - 제품 사진이 없으면 텍스트 중심 표지형·설명형을 사용해요.`;
   }
   const glowif = mode === 'web' && glowifInfo(productDir);
-  if (glowif) {
+  const editorial = kind === 'copy' && glowif?.source === 'editorial-concept';
+  if (glowif && !editorial) {
     if (kind === 'copy' && officePreviewOf(productDir)?.pdf === false) prompt = prompt.replace('사람이 웹에서', '오피스의 구성안 검증이 완료되어');
     prompt += '\n\n[Glowif 가상 제품 제작 기준]\n가상 제품 설정을 원문 근거로 사용하고, 효능·성분·수치·비교·사용성 시험 결과를 추가하지 않아요. 1장은 상황과 제품명·답을 담은 부제, 2장은 직접 답하는 핵심 특징, 3장은 상세 특징, 4장은 사용법, 5장은 같은 문제와 답을 한 줄로 묶어요. 5장을 질문으로 끝내지 않아요. 1·2·5장은 공통 근거를 연결하고 1·5장에 ‘AI로 만든 가상 제품’ 배지를 넣어요. 제품 사진은 main.png만 사용해요. 제품의 특징과 사용법은 자연스럽게 소개해요.';
     if (kind === 'copy') {
@@ -412,10 +414,10 @@ async function runJob({
     }
   }
   const ws = createWorkspace({ jobId, productId, productDir, root, jobsDir, overlayDir });
-  appendLines(path.join(productDir, 'log.jsonl'), [event(productId, jobId, 'job_started', { kind, executor: 'claude-cli' }, root)]);
+  appendLines(path.join(productDir, 'log.jsonl'), [event(productId, jobId, 'job_started', { kind, executor: editorial ? 'script' : 'claude-cli' }, root)]);
   if (onStart) onStart({ job_id: jobId, kind, started_at: startedAt });
 
-  const run = await runClaude({
+  const run = editorial ? await renderEditorial(ws, productId, glowif.concept, timeoutMs) : await runClaude({
     bin,
     args: claudeArgs({ productId, maxTurns, model }),
     prompt,
@@ -468,6 +470,23 @@ async function runJob({
   }
   if (!keep) fs.rmSync(ws.jobDir, { recursive: true, force: true });
   return summary;
+}
+
+async function renderEditorial({ jobDir, wsProduct }, productId, topic, timeout) {
+  const file = path.join(wsProduct, 'cards.json');
+  const plan = readJson(file);
+  const { copy } = glowifPlan(topic, { editorial: true });
+  plan.stage = 'copy';
+  plan.cards.forEach((card, i) => { card.copy = copy[i]; });
+  fs.writeFileSync(file, JSON.stringify(plan, null, 2) + '\n');
+  try {
+    await execFileAsync(process.execPath, [path.join(jobDir, 'scripts', 'render.js'), productId], {
+      cwd: jobDir, env: { ...process.env, CARDNEWS_PRODUCTS_DIR: path.join(jobDir, 'products') }, timeout,
+    });
+    return { result: { subtype: 'success', text: '' }, progress: [] };
+  } catch (error) {
+    return { crash: '가상 기획의 카드 5장을 출력하지 못했어요.', exit_code: typeof error.code === 'number' ? error.code : 1, progress: [] };
+  }
 }
 
 module.exports = {

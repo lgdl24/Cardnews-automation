@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 const aiCards = require('./ai-cards');
 const { glowifInfo } = require('./glowif-product');
-const { researchStatus } = require('./glowif-web');
+const { researchStatus, researchHistory } = require('./glowif-web');
 const brand = require('./brand');
 const { extractInput } = require('./extract-input');
 const { officePreviewPath, officePreviewOf } = require('./office-preview');
@@ -179,11 +179,12 @@ function createStudio({
     glowifRun = started;
     glowifFailure = null;
     const execute = glowifResearchFn || (() => new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, [path.join(root, 'scripts', 'glowif.js'), '--web'], { cwd: root, env: scriptEnv(), stdio: 'ignore' });
+      const args = [path.join(root, 'scripts', 'glowif.js'), '--web', ...(makeCards ? ['--make-cards'] : [])];
+      const child = spawn(process.execPath, args, { cwd: root, env: scriptEnv(), stdio: 'ignore' });
       child.on('error', reject);
       child.on('close', (code) => code === 0 ? resolve() : reject(new Error('search failed')));
     }));
-    Promise.resolve().then(execute).then(() => {
+    Promise.resolve().then(() => execute({ makeCards })).then(() => {
       const result = researchStatus(productsDir);
       if (makeCards && result.status === 'created' && result.started_at >= started && result.draft_id) {
         startResearchCards(result.draft_id);
@@ -478,8 +479,8 @@ function createStudio({
   //    beforeStart: 실제로 시작할 때 남길 기록 (수정 요청은 대기를 취소하면 기록하지 않음)
   function startJob(id, kind, revision = null, { beforeStart = null, officePreview = false } = {}) {
     if (jobStateOf(id)) throw new HttpError(409, '이 제품은 이미 작업 중이거나 차례를 기다리고 있어요');
-    const info = claudeStatus();
-    if (!info.installed) throw new HttpError(503, 'Claude Code(claude)를 찾을 수 없어요. 설치하고 로그인한 뒤 다시 시도하세요');
+    const editorial = kind === 'copy' && glowifInfo(productDir(id))?.source === 'editorial-concept';
+    if (!editorial && !claudeStatus().installed) throw new HttpError(503, 'Claude Code(claude)를 찾을 수 없어요. 설치하고 로그인한 뒤 다시 시도하세요');
     if (isRunning()) {
       const q = { product_id: id, kind, revision, queued_at: new Date().toISOString(), beforeStart, officePreview };
       queue.push(q);
@@ -995,6 +996,9 @@ function createStudio({
     if (parts[0] === 'glowif' && parts[1] === 'research' && parts.length === 2) {
       if (method === 'GET') return send(res, 200, glowifStatus());
       if (method === 'POST') return send(res, 202, startGlowifResearch({ makeCards: (await readBody(req))?.make_cards === true }));
+    }
+    if (method === 'GET' && parts[0] === 'glowif' && parts[1] === 'research' && parts[2] === 'history' && parts.length === 3) {
+      return send(res, 200, { runs: researchHistory(productsDir) });
     }
     if (method === 'GET' && parts[0] === 'products' && parts.length === 1) {
       const glowifOnly = url.searchParams.get('source') === 'glowif';

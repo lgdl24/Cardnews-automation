@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { spawnSync } = require('node:child_process');
-const { runResearch, readState, researchStatus, selectProducts, acceptReviews } = require('../scripts/lib/glowif-web');
+const { runResearch, readState, researchStatus, researchHistory, selectProducts, acceptReviews } = require('../scripts/lib/glowif-web');
 const { glowifInfo, glowifPlan } = require('../scripts/lib/glowif-product');
 const { topics } = require('../config/glowif.json');
 const { createStudio } = require('../scripts/lib/studio-api');
@@ -158,12 +158,13 @@ test('오피스에서 시작한 후기 조사는 검증된 새 초안을 자동 
       handoff({ kind, productId });
       return { ok: false };
     },
-    glowifResearchFn: () => runResearch({
-      productsDir, now: today,
-      runCodex: async (_, schema) => schema.properties.products ? response({ products: [1, 2, 3].map(product) }) :
-        schema.properties.reviews ? response({ reviews: evidencePack() }) : response(idea),
+    glowifResearchFn: ({ makeCards }) => runResearch({
+      productsDir, now: today, makeCards,
+      runCodex: async (_, schema) => schema.properties.products ? { ...response({ products: [1, 2, 3].map(product) }), queries: ['fixture skincare product reviews'] } :
+        response({ reviews: [] }),
       createDraft: async (stats, candidate) => {
-        const { input, cards } = glowifPlan(candidate.topic);
+        assert.equal(stats.source, 'editorial-concept');
+        const { input, cards } = glowifPlan(candidate.topic, { editorial: true });
         id = cards.product_id;
         const dir = path.join(productsDir, id);
         fs.mkdirSync(path.join(dir, 'images'), { recursive: true });
@@ -193,7 +194,45 @@ test('오피스에서 시작한 후기 조사는 검증된 새 초안을 자동 
   }
   const detail = await fetch(`${base}/products/${id}`).then((r) => r.json());
   assert.equal(detail.office_preview.pdf, false);
+  assert.equal(detail.glowif.source, 'editorial-concept');
+  assert.equal(detail.glowif.reviews, 0);
   assert.ok(detail.events.some((e) => e.event === 'plan_approved' && e.approved_by === 'automation'));
+  const { runs } = await fetch(`${base}/glowif/research/history`).then((r) => r.json());
+  assert.equal(runs[0].run_id, detail.glowif.run_id);
+  assert.equal(runs[0].draft_id, id);
+  assert.deepEqual(runs[0].queries, ['fixture skincare product reviews']);
+  assert.equal(runs[0].checked_products.length, 3);
+  assert.deepEqual(runs[0].findings, []);
+});
+
+test('검색 결과가 적거나 검색이 중단되어도 새 가상 제품을 고르고 찾은 근거와 이력을 보관해요', async (t) => {
+  const productsDir = temp(t);
+  const createDraft = async (stats, { topic, reviews, products }) => {
+    assert.equal(stats.source, 'editorial-concept');
+    assert.deepEqual(stats.evidence, []);
+    assert.equal(reviews, 0);
+    assert.equal(products, 0);
+    const id = `glowif-${topic.slug}`;
+    fs.mkdirSync(path.join(productsDir, id));
+    return { id, status: 'created' };
+  };
+  const first = await runResearch({ productsDir, now: today, makeCards: true, createDraft,
+    runCodex: async (_, schema) => schema.properties.products ? response({ products: [product(1)] }) :
+      response({ reviews: [row(1, 1)] }),
+  });
+  const second = await runResearch({ productsDir, now: today, makeCards: true, createDraft,
+    runCodex: async () => { throw new Error('Codex 검색이 중단됐어요.'); },
+  });
+  assert.equal(first.status, 'created');
+  assert.equal(first.pending, 1);
+  assert.equal(second.status, 'created');
+  assert.equal(second.search_interrupted, true);
+  assert.notEqual(first.draft_id, second.draft_id);
+  assert.equal(readState(productsDir).evidence.length, 1);
+  assert.equal(readState(productsDir).generated.length, 0);
+  const [latest, previous] = researchHistory(productsDir);
+  assert.equal(latest.run_id, second.run_id);
+  assert.deepEqual(previous.findings.map((item) => [item.product, item.url, item.issue]), [['제품 1', row(1, 1).url, '용기에서 내용물이 샘']]);
 });
 
 test('기존 초안과 같은 불편·상황은 다른 가상 이름으로 만들지 않아요', async (t) => {
