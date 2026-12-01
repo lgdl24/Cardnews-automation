@@ -148,7 +148,7 @@ test('office mobile research modal links the existing Glowif search and keeps th
  await capture(page, 'office-mobile-review');
 });
 
-test('office PDF steps fit on mobile, preview extraction and prefill the existing product form', async (t) => {
+test('office PDF with missing fields opens the prefilled form inside the mobile modal', async (t) => {
  let uploaded;
  const page = await open(t, '/office', { width: 390, studio: async (route) => {
   const request = route.request();
@@ -166,14 +166,24 @@ test('office PDF steps fit on mobile, preview extraction and prefill the existin
  await materials.locator('input[type=file]').setInputFiles({
   name: 'sample.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n'),
  });
- await materials.getByRole('button', { name: 'Claude에게 PDF 읽어 달라고 하기' }).click();
+ await materials.getByRole('button', { name: 'PDF로 카드 만들기' }).click();
  await materials.getByText('테스트 젤크림', { exact: true }).waitFor();
  assert.equal(await materials.locator('[aria-current="step"]').innerText(), '내용 확인');
  await noOverflow(page);
  assert.equal(uploaded.files[0].name, 'sample.pdf');
- await materials.getByRole('link', { name: '추출한 정보로 새 제작' }).click();
- await page.getByRole('textbox', { name: /제품명/ }).waitFor();
- assert.equal(await page.getByRole('textbox', { name: /제품명/ }).inputValue(), '테스트 젤크림');
+ await materials.getByRole('button', { name: '빠진 항목 채우고 제작' }).click();
+ await materials.getByRole('textbox', { name: /제품명/ }).waitFor();
+ assert.equal(await materials.getByRole('textbox', { name: /제품명/ }).inputValue(), '테스트 젤크림');
+ assert.equal(new URL(page.url()).pathname, '/office');
+ assert.equal(await materials.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth + 1), true);
+ await materials.getByRole('textbox', { name: /사용 방법/ }).fill('시험용 사용 방법');
+ await materials.getByRole('button', { name: 'PDF 결과로 돌아가기' }).click();
+ const confirm = page.getByRole('dialog', { name: '저장하지 않은 입력' });
+ await confirm.getByRole('button', { name: '계속 입력하기' }).click();
+ assert.equal(await materials.getByRole('textbox', { name: /사용 방법/ }).inputValue(), '시험용 사용 방법');
+ await materials.getByRole('button', { name: 'PDF 결과로 돌아가기' }).click();
+ await confirm.getByRole('button', { name: '저장하지 않고 돌아가기' }).click();
+ await materials.getByRole('heading', { name: 'PDF 추출 결과' }).waitFor();
 });
 
 const status={ok:true,mode:'web',claude:{installed:true,version:'test',logged_in:true},form:require('../config/input-form.json'),revision_types:[{code:'LEN',label:'길이',example:'짧게'}],job:null,jobs:{running:null,queue:[]}};
@@ -184,6 +194,47 @@ async function studioMock(route){
  const json=url.pathname.endsWith('/status')?status:url.pathname.endsWith('/jobs')?status.jobs:url.pathname.endsWith('/products')?{products:[product]}:product;
  await route.fulfill({json});
 }
+test('one PDF with its product photo opens the completed card preview without leaving the office', async (t) => {
+ const photo = fs.readFileSync(path.join(ROOT, 'products/toneup-sunscreen-r1/images/main.png')).toString('base64');
+ const doc = await browser.newPage();
+ await doc.setContent(`<p>시험용 제품 소개</p><img src="data:image/png;base64,${photo}" style="width:240px;height:auto">`);
+ const pdf = await doc.pdf();
+ await doc.close();
+ const writes = [];
+ const values = { 제품명: 'PDF 자동 제작 제품', '주요 특징': ['시험 자료에 있는 특징'], '사용 방법': '시험 자료에 있는 방법', '콘텐츠 목적': '가상 제품 소개' };
+ const page = await open(t, '/office', { width: 390, studio: async (route) => {
+  const req = route.request();
+  const endpoint = new URL(req.url()).pathname;
+  if (endpoint.endsWith('/glowif/research')) return route.fulfill({ status: 404, json: { error: 'Unavailable' } });
+  if (endpoint.endsWith('/extract')) return route.fulfill({ json: { values, missing: [], warnings: [] } });
+  if (endpoint.endsWith('/products') && req.method() === 'POST') {
+   writes.push(req.postDataJSON());
+   return route.fulfill({ status: 201, json: { id: writes[0].id } });
+  }
+  if (writes.length && endpoint.endsWith(`/products/${writes[0].id}`)) {
+   return route.fulfill({ json: { ...product, id: writes[0].id, name: values.제품명, office_preview: { notice: null },
+    pngs: [{ file: 'card-01.png', v: 1 }] } });
+  }
+  if (endpoint.includes('/files/png/')) return route.fulfill({ contentType: 'image/png', body: Buffer.from(photo, 'base64') });
+  return studioMock(route);
+ } });
+ await office2D(page);
+ const materials = await openOfficeDesk(page, '자료 담당', 'materials');
+ await materials.locator('input[type=file]').setInputFiles({ name: 'complete.pdf', mimeType: 'application/pdf', buffer: pdf });
+ await materials.getByRole('button', { name: 'PDF로 카드 만들기' }).click();
+ const production = page.getByRole('dialog', { name: '카드 제작' });
+ await production.getByRole('heading', { name: '카드 검토', exact: true }).waitFor();
+ await production.getByText('카드 이미지가 준비됐어요.', { exact: false }).waitFor();
+ assert.equal(new URL(page.url()).pathname, '/office');
+ assert.equal(writes.length, 1);
+ assert.equal(writes[0].office_preview, true);
+ assert.equal(writes[0].values['사용 방법'], values['사용 방법']);
+ assert.equal(writes[0].images[0].source, 'complete.pdf');
+ assert.equal(writes[0].images[0].file, 'pdf-product.png');
+ assert.equal(Buffer.from(writes[0].images[0].data, 'base64').subarray(1, 4).toString(), 'PNG');
+ await noOverflow(page);
+});
+
 test('office opens the real studio review and final approval inside the staff modal', async (t) => {
  let detail = { ...product };
  const approvals = [];

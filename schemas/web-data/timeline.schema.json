@@ -73,7 +73,7 @@
           "cards": { "type": "array", "items": { "type": "integer" } },
           "types": { "type": "array", "items": { "type": "string" } },
           "memo": { "type": "string" },
-          "approved_by": { "enum": ["human", "eval"], "description": "plan_approved·final_approved만. 기록에 없으면 human" },
+          "approved_by": { "enum": ["human", "eval", "automation"], "description": "plan_approved·final_approved만. 기록에 없으면 human" },
           "design": { "type": "string", "description": "design_selected만. 고른 디자인 묶음 (#74)" },
           "from": { "type": ["string", "null"], "description": "design_selected만. 바꾸기 전 묶음" },
           "by": { "enum": ["human"], "description": "design_selected만" }

@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent 
 import { Link } from 'react-router';
 import { Icon } from '../../components/Icon';
 import { useStudioStatus } from '../../studio/api';
-import { MaterialsFill } from '../studio/ProductFormPage';
+import { MaterialsFill, ProductForm } from '../studio/ProductFormPage';
+import { readOfficePdf, registerOfficePdf, type OfficePdfDraft } from './office-pdf';
 import { StudioProductPage } from '../studio/StudioProductPage';
 import { OfficeProductList } from './OfficeProductList';
 import {
@@ -10,7 +11,7 @@ import {
   type Employee, type EmployeeId, type EmployeeStatus, type GlowifSearch, type OfficeRun, type OfficeSource, type OfficeTrigger,
 } from './office-model';
 
-type PdfValues = Record<string, string>;
+type Panel = { kind: 'create' } | { kind: 'product'; id: string } | { kind: 'edit'; id: string; target?: string | null };
 type Launch = (instruction: string, source: OfficeSource, trigger: OfficeTrigger, flagged: boolean) => void;
 const formatTime = (at: number) => new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
 
@@ -38,34 +39,53 @@ function SourceTools({ source, disabled, launch }: { source: OfficeSource; disab
   );
 }
 
-function PdfDesk({ values, reading, onFill, onReadingChange }: {
-  values: PdfValues | null; reading: boolean; onFill: (values: PdfValues) => void; onReadingChange: (reading: boolean) => void;
+function PdfDesk({ draft, reading, savedId, onDraft, onReadingChange, onRegistered, onContinue, onView }: {
+  draft: OfficePdfDraft | null;
+  reading: boolean;
+  savedId: string | null;
+  onDraft: (draft: OfficePdfDraft) => void;
+  onReadingChange: (reading: boolean) => void;
+  onRegistered: (id: string) => void;
+  onContinue: () => void;
+  onView: (id: string) => void;
 }) {
   const { status } = useStudioStatus();
-  const entries = Object.entries(values ?? {});
-  const ready = entries.length > 0;
+  const ready = Boolean(draft || savedId);
   return (
     <section className="office-desk-section office-pdf-desk" data-result={ready} aria-label="실제 PDF 작업">
       <ol className="office-pdf-steps" aria-label="PDF 제작 단계">
         <li data-complete={ready} aria-current={ready ? undefined : 'step'}><Icon name={ready ? 'check' : 'doc'} size={16} />자료 올리기</li>
-        <li aria-current={ready ? 'step' : undefined}><Icon name="search" size={16} />내용 확인</li>
-        <li><Icon name="studio" size={16} />새 제작</li>
+        <li data-complete={Boolean(savedId)} aria-current={draft && !savedId ? 'step' : undefined}><Icon name="search" size={16} />내용 확인</li>
+        <li aria-current={savedId ? 'step' : undefined}><Icon name="studio" size={16} />카드 제작</li>
       </ol>
-      {status ? <MaterialsFill fields={status.form.groups.flatMap((group) => group.fields)} onFill={onFill}
-        onReadingChange={onReadingChange} readingElsewhere={reading} pdfOnly />
+      {status ? <MaterialsFill fields={status.form.groups.flatMap((group) => group.fields)}
+        onFill={async (values, { files, result }) => {
+          const next = await readOfficePdf(status.form, values, files, result);
+          onDraft(next);
+          if (!next.missing.length && !next.warnings.length) onRegistered((await registerOfficePdf(status.form, next)).id);
+        }}
+        onReadingChange={onReadingChange} readingElsewhere={reading} pdfOnly startLabel="PDF로 카드 만들기" />
         : <p className="office-muted">{status === undefined ? '작업실 연결을 확인하고 있어요.' : '실제 PDF를 읽으려면 제작 작업실이 켜져 있어야 해요.'}</p>}
-      {ready && <div className="office-pdf-result">
-        <div className="office-pdf-result-title">
-          <span><Icon name="check" size={19} /></span>
-          <div><h3>PDF 추출 결과</h3><p>원문과 대조한 뒤 새 제작에 사용해요.</p></div>
+      {savedId ? (
+        <div className="office-pdf-result">
+          <h3>PDF로 시작한 제작</h3>
+          <button type="button" className="btn btn-primary" onClick={() => onView(savedId)}>제작 진행·결과 보기</button>
         </div>
-        <dl className="office-review-list">
-          {entries.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
-        </dl>
-        <Link className="btn btn-primary" to="/studio/new" state={{ officePdfValues: values }}>
-          <Icon name="studio" size={17} /> 추출한 정보로 새 제작
-        </Link>
-      </div>}
+      ) : draft && (
+        <div className="office-pdf-result">
+          <div className="office-pdf-result-title">
+            <span><Icon name="search" size={19} /></span>
+            <div><h3>PDF 추출 결과</h3>
+              <p>{draft.missing.length ? `더 필요한 항목 · ${draft.missing.join(', ')}` : '추출한 정보를 확인하고 제작을 이어가요.'}</p></div>
+          </div>
+          {Object.keys(draft.values).length > 0 && <dl className="office-review-list">
+            {Object.entries(draft.values).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
+          </dl>}
+          <button type="button" className="btn btn-primary" disabled={reading} onClick={onContinue}>
+            <Icon name="edit" size={17} /> {draft.missing.length ? '빠진 항목 채우고 제작' : '입력 확인하고 제작'}
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -104,13 +124,17 @@ interface Props {
   runs: OfficeRun[];
   active: OfficeRun | undefined;
   blocked: boolean;
-  pdfValues: PdfValues | null;
+  pdfDraft: OfficePdfDraft | null;
+  pdfProduct: string | null;
+  initialProduct?: string;
   pdfReading: boolean;
   search: GlowifSearch | null;
   searchError: string | null;
   startingSearch: boolean;
   onSearch: () => void;
-  onPdfFill: (values: PdfValues) => void;
+  onPdfDraft: (draft: OfficePdfDraft) => void;
+  onPdfRegistered: (id: string, move: boolean) => void;
+  onViewPdfProduct: (id: string) => void;
   onPdfReading: (reading: boolean) => void;
   close: () => void;
   open: (id: EmployeeId) => void;
@@ -118,14 +142,16 @@ interface Props {
   decide: (accept: boolean) => void;
 }
 
-export function OfficeWorkDialog({ employee, status, runs, active, blocked, pdfValues, pdfReading, search, searchError, startingSearch, onSearch, onPdfFill, onPdfReading, close, open, launch, decide }: Props) {
+export function OfficeWorkDialog({ employee, status, runs, active, blocked, pdfDraft, pdfProduct, initialProduct, pdfReading, search, searchError, startingSearch, onSearch, onPdfDraft, onPdfRegistered, onViewPdfProduct, onPdfReading, close, open, launch, decide }: Props) {
   const title = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const backToList = useRef<HTMLButtonElement>(null);
   const { status: studio } = useStudioStatus();
   const [history, setHistory] = useState(false);
   const [viewing, setViewing] = useState('');
-  const [productId, setProductId] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(initialProduct ? { kind: 'product', id: initialProduct } : null);
+  const [pending, setPending] = useState<'clean' | 'dirty' | 'saving'>('clean');
+  const [confirmLeaving, setConfirmLeaving] = useState<(() => void) | null>(null);
   const source = employee.id === 'materials' ? 'pdf' : employee.id === 'research' ? 'glowif' : null;
   const relevant = source ? runs.filter((run) => run.source === source) : runs;
   const run = relevant.find((item) => item.id === viewing) ?? relevant[0];
@@ -135,20 +161,43 @@ export function OfficeWorkDialog({ employee, status, runs, active, blocked, pdfV
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
   }, []);
-  useEffect(() => { if (productId) backToList.current?.focus(); }, [productId]);
+  useEffect(() => {
+    if (!panel) return;
+    dialog.current?.scrollTo({ top: 0 });
+    backToList.current?.focus({ preventScroll: true });
+  }, [panel]);
+
+  function leave(next: () => void) {
+    if (pending === 'saving') return;
+    if (pending === 'dirty') setConfirmLeaving(() => next);
+    else next();
+  }
 
   function dismiss() {
-    dialog.current?.close();
-    close();
+    leave(() => {
+      dialog.current?.close();
+      close();
+    });
   }
 
   function openProduct(id: string) {
-    setProductId(id);
-    dialog.current?.scrollTo({ top: 0 });
+    setPending('clean');
+    setPanel({ kind: 'product', id });
+  }
+
+  function back() {
+    leave(() => {
+      setPending('clean');
+      if (panel?.kind === 'edit') openProduct(panel.id);
+      else {
+        setPanel(null);
+        dialog.current?.scrollTo({ top: 0 });
+      }
+    });
   }
 
   return (
-    <dialog ref={dialog} className="office-dialog" data-workspace={employee.id} data-product={Boolean(productId) || undefined} aria-labelledby={title}
+    <dialog ref={dialog} className="office-dialog" data-workspace={employee.id} data-product={Boolean(panel) || undefined} aria-labelledby={title}
       style={{ '--employee-color': employee.color } as CSSProperties}
       onCancel={(event) => { if (event.target === event.currentTarget) { event.preventDefault(); dismiss(); } }}
       onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
@@ -160,13 +209,20 @@ export function OfficeWorkDialog({ employee, status, runs, active, blocked, pdfV
           </div>
           <button className="btn btn-ghost office-close" type="button" aria-label="업무 창 닫기" onClick={dismiss}><Icon name="x" /></button>
         </header>
-        {productId ? (
+        {panel ? (
           <div className="office-project-detail">
             <div className="office-project-nav">
-              <button ref={backToList} type="button" className="btn btn-small" onClick={() => setProductId(null)}><Icon name="back" size={16} /> 업무 목록</button>
-              <Link className="btn btn-small btn-ghost" to={`/studio/${encodeURIComponent(productId)}`}>전체 작업실 화면</Link>
+              <button ref={backToList} type="button" className="btn btn-small" disabled={pending === 'saving'} onClick={back}><Icon name="back" size={16} /> {panel.kind === 'create' ? 'PDF 결과로 돌아가기' : panel.kind === 'edit' ? '제작으로 돌아가기' : '업무 목록'}</button>
+              {panel.kind === 'product' && <Link className="btn btn-small btn-ghost" to={`/studio/${encodeURIComponent(panel.id)}`}>전체 작업실 화면</Link>}
             </div>
-            <StudioProductPage embeddedId={productId} />
+            {panel.kind === 'product'
+              ? <StudioProductPage embeddedId={panel.id} onEdit={(target) => setPanel({ kind: 'edit', id: panel.id, target })} />
+              : studio && <ProductForm key={panel.kind === 'edit' ? panel.id : pdfDraft?.id} form={studio.form} embedded
+                editId={panel.kind === 'edit' ? panel.id : undefined}
+                target={panel.kind === 'edit' ? panel.target : undefined}
+                initial={panel.kind === 'create' ? pdfDraft ?? undefined : undefined}
+                onPending={setPending}
+                onSaved={(product) => panel.kind === 'create' ? onPdfRegistered(product.id, true) : openProduct(product.id)} />}
           </div>
         ) : <>
           {showDeskStatus && <div className="office-actions">
@@ -188,7 +244,9 @@ export function OfficeWorkDialog({ employee, status, runs, active, blocked, pdfV
               )) : <li className="office-muted">아직 활동 기록이 없어요.</li>}
             </ol>
           ) : <>
-            {employee.id === 'materials' && <PdfDesk values={pdfValues} reading={pdfReading} onFill={onPdfFill} onReadingChange={onPdfReading} />}
+            {employee.id === 'materials' && <PdfDesk draft={pdfDraft} reading={pdfReading} savedId={pdfProduct}
+              onDraft={onPdfDraft} onReadingChange={onPdfReading} onRegistered={(id) => onPdfRegistered(id, Boolean(dialog.current?.open))}
+              onContinue={() => setPanel({ kind: 'create' })} onView={onViewPdfProduct} />}
             {employee.id === 'research' && <section className="office-desk-section" aria-label="실제 Glowif 작업">
               {search && <>
                 <button type="button" className="btn btn-primary" disabled={startingSearch || search.status === 'running'} onClick={onSearch}>지금 공개 후기 검색</button>
@@ -228,6 +286,18 @@ export function OfficeWorkDialog({ employee, status, runs, active, blocked, pdfV
             )}
           </>}
         </>}
+        {confirmLeaving && (
+          <dialog className="leave-dialog" aria-label="저장하지 않은 입력"
+            ref={(node) => { if (node && !node.open) node.showModal(); }}
+            onCancel={(event) => { event.preventDefault(); setConfirmLeaving(null); }}>
+            <h2>저장하지 않은 입력이 있어요</h2>
+            <p>여기서 바꾼 내용을 저장하려면 입력 화면으로 돌아가 주세요.</p>
+            <div className="action-bar">
+              <button className="btn btn-primary" type="button" onClick={() => setConfirmLeaving(null)}>계속 입력하기</button>
+              <button className="btn" type="button" onClick={() => { setConfirmLeaving(null); confirmLeaving(); }}>저장하지 않고 돌아가기</button>
+            </div>
+          </dialog>
+        )}
       </div>
     </dialog>
   );

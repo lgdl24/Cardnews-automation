@@ -170,6 +170,10 @@
   border: 1px solid var(--office-input); border-radius: 8px; background: var(--office-paper); padding: 6px 9px;
 }
 .office-project-detail { min-width: 0; }
+.office-product-form .form-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 16px; }
+.office-product-form .form-outline { display: none; }
+.office-product-form .form-actions { bottom: 0; }
+.office-pdf-result > .btn { margin-top: 10px; }
 .office-project-nav {
   display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
   margin: 14px 0; padding-bottom: 10px; border-bottom: 1px solid var(--office-line);

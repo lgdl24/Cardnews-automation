@@ -118,6 +118,42 @@ test('입력 저장: Mac 한글 이미지 이름(자모를 푼 NFD)도 완성형
   }
 });
 
+test('오피스 PDF 자동 제작은 구성안·카드 PNG까지 이어지고 최종 승인은 기다려요', async () => {
+  const s = await startServer();
+  try {
+    const id = 'office-pdf-test';
+    const result = await s.call('POST', '/products', { id, ...formValues(), office_preview: true });
+    assert.equal(result.status, 201);
+    assert.deepEqual(result.body.office_preview, { notice: null });
+    await s.waitIdle();
+    const { body } = await s.call('GET', `/products/${id}`);
+    assert.equal(body.stage, 'copy', JSON.stringify({ job: body.job?.error_code, check: body.check, validation: body.validation, preview: body.office_preview }));
+    assert.equal(body.pngs.length, 5);
+    assert.equal(body.events.find((event) => event.event === 'plan_approved')?.approved_by, 'automation');
+    assert.equal(body.events.some((event) => event.event === 'final_approved'), false);
+    assert.equal(body.actions.can_export, false);
+  } finally {
+    s.close();
+  }
+});
+
+test('오피스 자동 제작은 PDF 입력에서 빠진 필수 항목이 있으면 작업을 시작하지 않아요', async () => {
+  const s = await startServer();
+  try {
+    const fields = formValues();
+    delete fields.values['사용 방법'];
+    const id = 'office-pdf-missing';
+    const { body } = await s.call('POST', '/products', { id, ...fields, office_preview: true });
+    assert.equal(body.stage, 'input');
+    assert.equal(body.job, null);
+    assert.match(body.office_preview.notice, /입력 자료/);
+    assert.ok(body.check.errors.some((error) => error.where.includes('사용 방법')));
+    assert.equal(body.actions.can_edit_input, true);
+  } finally {
+    s.close();
+  }
+});
+
 test('웹 제작 흐름: 입력 → 구성안 → 수정 요청 → 승인·문구 → 카드 수정 → 최종 승인 → 내보내기', async () => {
   const s = await startServer();
   try {

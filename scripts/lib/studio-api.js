@@ -137,6 +137,7 @@ function createStudio({
   precheckFn = precheckFn || igDeps.precheckIn(root, productsDir);
   const productDir = (id) => path.join(productsDir, id);
   const logFile = (id) => path.join(productDir(id), 'log.jsonl');
+  const previewFile = (id) => path.join(productDir(id), '.office-preview.json');
   let current = null; // { product_id, kind, job_id, status: 'running'|'done', started_at, progress: [], summary }
   // 대기열: 작업 중에 다른 제품 작업을 누르면 거절하지 않고 차례를 기다림. 제품마다 하나만, 서버를 끄면 사라짐
   const queue = []; // { product_id, kind, revision, queued_at, beforeStart }
@@ -320,10 +321,9 @@ function createStudio({
     const running = state !== null;
     const lastFinish = [...events].reverse().find((e) => e.event === 'job_finished');
     const stage = cards ? cards.stage : 'input';
-    const planApproved = events.some((e) => e.event === 'plan_approved');
-    const lastPlanApproval = [...events].reverse().find((e) => e.event === 'plan_approved');
-    const lastPlanJob = [...events].reverse().find((e) => e.event === 'job_finished' && e.ok && (e.kind === 'plan' || (e.kind === 'revise' && stage === 'plan')));
-    const approvedCurrentPlan = planApproved && lastPlanApproval && (!lastPlanJob || lastPlanApproval.ts > lastPlanJob.ts);
+    const lastPlanApproval = events.findLastIndex((e) => e.event === 'plan_approved');
+    const lastPlanJob = events.findLastIndex((e) => e.event === 'job_finished' && e.ok && (e.kind === 'plan' || (e.kind === 'revise' && stage === 'plan')));
+    const approvedCurrentPlan = lastPlanApproval >= 0 && lastPlanApproval > lastPlanJob;
     const lastOk = lastFinish ? lastFinish.ok : null;
     // AI 디자인 카드를 만드는 중이면 최종 카드(1·마지막)가 아직 바뀌는 중 → 승인·내보내기·피그마는 기다림
     const aiBusy = Boolean((aiRuns.get(id) || {}).running) || Boolean((bgRuns.get(id) || {}).running);
@@ -361,6 +361,7 @@ function createStudio({
     const events = readEventsFrom(logFile(id));
     const check = checkInput(id);
     const validation = cards ? validateReport(id) : null;
+    const preview = readJsonSafe(previewFile(id));
     const pngDir = path.join(dir, 'output', 'png');
     const pngs = fs.existsSync(pngDir)
       ? fs.readdirSync(pngDir).filter((f) => /^card-\d{2}\.png$/.test(f)).sort().map((f) => ({ file: f, v: Math.round(fs.statSync(path.join(pngDir, f)).mtimeMs) }))
@@ -377,6 +378,7 @@ function createStudio({
       check,
       cards,
       validation,
+      ...(preview ? { office_preview: preview } : {}),
       pngs,
       timeline: summarize(events, { cardCount: cards && cards.cards ? cards.cards.length : null }),
       events: events.map(({ ts, event, job_id, kind, ok, error_code, check: c, error_codes, cards_with_errors, stage, cards: cs, types, memo, approved_by, rendered_cards, design, from }) => ({
@@ -440,22 +442,23 @@ function createStudio({
 
   // ── 작업 시작 (응답은 바로, 작업은 뒤에서). 다른 제품 작업이 돌고 있으면 대기열에 넣음
   //    beforeStart: 실제로 시작할 때 남길 기록 (수정 요청은 대기를 취소하면 기록하지 않음)
-  function startJob(id, kind, revision = null, { beforeStart = null } = {}) {
+  function startJob(id, kind, revision = null, { beforeStart = null, officePreview = false } = {}) {
     if (jobStateOf(id)) throw new HttpError(409, '이 제품은 이미 작업 중이거나 차례를 기다리고 있어요');
     const info = claudeStatus();
     if (!info.installed) throw new HttpError(503, 'Claude Code(claude)를 찾을 수 없어요. 설치하고 로그인한 뒤 다시 시도하세요');
     if (isRunning()) {
-      const q = { product_id: id, kind, revision, queued_at: new Date().toISOString(), beforeStart };
+      const q = { product_id: id, kind, revision, queued_at: new Date().toISOString(), beforeStart, officePreview };
       queue.push(q);
       return publicQueued(q, queue.length - 1);
     }
-    return runNow(id, kind, revision, beforeStart);
+    return runNow(id, kind, revision, beforeStart, officePreview);
   }
 
   function cancelQueued(id) {
     const i = queueIndex(id);
     if (i < 0) throw new HttpError(409, '대기 중인 작업이 없어요');
-    queue.splice(i, 1);
+    const [canceled] = queue.splice(i, 1);
+    if (canceled.officePreview) pauseOfficePreview(id, '대기 중인 자동 제작을 취소했어요. 제작을 계속하려면 다시 시작해 주세요.');
   }
 
   // 앞 작업이 끝나면 대기열 맨 앞 작업 시작. 시작하다 실패하면 그 작업은 실패로 남기고 다음으로
@@ -463,14 +466,14 @@ function createStudio({
     while (!isRunning() && queue.length) {
       const q = queue.shift();
       try {
-        runNow(q.product_id, q.kind, q.revision, q.beforeStart);
+        runNow(q.product_id, q.kind, q.revision, q.beforeStart, q.officePreview);
       } catch (e) {
         lastJobs.set(q.product_id, { job_id: null, kind: q.kind, ok: false, error_code: 'RUN_ERROR', crash: e.message, report: null, verify: null, started_at: q.queued_at, finished_at: new Date().toISOString(), progress: [], revision: q.revision, status: 'done' });
       }
     }
   }
 
-  function runNow(id, kind, revision, beforeStart) {
+  function runNow(id, kind, revision, beforeStart, officePreview) {
     if (beforeStart) beforeStart();
     const job = { status: 'running', product_id: id, kind, job_id: null, started_at: new Date().toISOString(), progress: [], revision };
     current = job;
@@ -496,6 +499,27 @@ function createStudio({
         job.status = 'done';
         job.summary = summary;
         lastJobs.set(id, { ...publicSummary(summary), status: 'done' });
+        if (summary?.ok && officePreview && kind === 'plan') {
+          const validation = validateReport(id);
+          if (!validation || validation.errors.length || validation.cautions.length) {
+            pauseOfficePreview(id, '구성안에서 확인할 표현이나 근거가 있어요. 아래 검증 결과를 확인해 주세요.');
+            return;
+          }
+          // 뒤에서 처리해도 실제 대기열 순서를 따르고, 자동 확인을 사람 승인과 구분해 기록해요.
+          const next = {
+            product_id: id, kind: 'copy', revision: null, queued_at: new Date().toISOString(), officePreview: true,
+            beforeStart: () => appendEvent(id, 'plan_approved', { approved_by: 'automation' }),
+          };
+          queue.push(next);
+          return;
+        }
+        if (summary?.ok && officePreview && kind === 'copy') {
+          const validation = validateReport(id);
+          if (!validation || validation.errors.length || validation.cautions.length) {
+            pauseOfficePreview(id, '카드 문구에서 확인할 표현이나 근거가 있어요. 아래 카드와 검증 결과를 확인해 주세요.');
+            return;
+          }
+        }
         if (summary && summary.ok && (kind === 'copy' || kind === 'revise')) {
           if (isBrand(readInputOf(id), readJsonSafe(path.join(productDir(id), 'cards.json')))) autoAiBg(id);
           else autoAiCard(id);
@@ -508,6 +532,25 @@ function createStudio({
       })
       .finally(startNext);
     return publicJob(job);
+  }
+
+  function pauseOfficePreview(id, memo) {
+    fs.writeFileSync(previewFile(id), JSON.stringify({ notice: memo }) + '\n');
+  }
+
+  function startOfficePreview(id) {
+    fs.writeFileSync(previewFile(id), JSON.stringify({ notice: null }) + '\n');
+    const check = checkInput(id);
+    if (check.errors.length || check.cautions.length || check.warnings.length) {
+      pauseOfficePreview(id, '입력 자료에서 확인할 항목이 있어요. 입력 확인 결과를 살펴봐 주세요.');
+      return null;
+    }
+    try {
+      return startJob(id, 'plan', null, { officePreview: true });
+    } catch (error) {
+      pauseOfficePreview(id, error.message);
+      return null;
+    }
   }
 
   // ── 제품 만들기·입력 수정
@@ -917,6 +960,7 @@ function createStudio({
         throw e;
       }
       appendEvent(id, 'input_submitted');
+      if (body.office_preview === true) startOfficePreview(id);
       return send(res, 201, productDetail(id));
     }
     if (parts[0] === 'products' && parts[1]) {
@@ -942,9 +986,10 @@ function createStudio({
 
       const detail = () => productDetail(id);
       if (method === 'PUT' && parts[2] === 'input' && parts.length === 3) {
-        if (!detail().actions.can_edit_input) throw new HttpError(409, '구성안을 만든 뒤에는 입력을 고칠 수 없어요');
         const body = await readBody(req);
+        if (!detail().actions.can_edit_input) throw new HttpError(409, '구성안을 만든 뒤에는 입력을 고칠 수 없어요');
         writeInput(id, body, { create: false });
+        if (body.office_preview === true && fs.existsSync(previewFile(id))) startOfficePreview(id);
         return send(res, 200, detail());
       }
       // 구성안 확인 때 사람이 디자인 묶음을 바꿈 (#74). 입력에 무드를 직접 적었으면 입력이 우선이라 막음
@@ -972,9 +1017,14 @@ function createStudio({
       }
       if (method === 'POST' && parts[2] === 'jobs' && parts.length === 3) {
         const body = await readBody(req);
-        const a = detail().actions;
+        const product = detail();
+        const a = product.actions;
         if (body.kind === 'plan') {
           if (!a.can_plan) throw new HttpError(409, '입력 확인 오류를 먼저 고치거나, 이미 만든 구성안을 확인하세요');
+          if (body.office_preview === true && product.office_preview) {
+            startOfficePreview(id);
+            return send(res, 202, detail());
+          }
         } else if (body.kind === 'copy') {
           if (!a.can_copy) throw new HttpError(409, '구성안을 승인한 뒤에 문구·출력을 시작할 수 있어요');
         } else throw new HttpError(400, '작업 종류는 plan 또는 copy예요 (수정은 revisions)');

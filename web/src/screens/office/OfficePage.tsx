@@ -1,8 +1,9 @@
 import { Component, lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../../components/Icon';
-import { studioFetch, usePolling, useStudioStatus } from '../../studio/api';
+import { studioFetch, usePolling, useStudioStatus, type ProductDetail } from '../../studio/api';
 import { OfficeWorkDialog } from './OfficeWorkDialog';
+import type { OfficePdfDraft } from './office-pdf';
 import {
   advanceRun, decideRun, employees, employeeStatus, employeeStatusLabel, readRuns, saveRuns, startRun,
   type EmployeeId, type EmployeeStatus, type GlowifSearch, type OfficeRun, type OfficeSource, type OfficeTrigger,
@@ -22,10 +23,11 @@ class SceneBoundary extends Component<{ children: ReactNode; fallback: ReactNode
 export function OfficePage() {
   const [runs, setRuns] = useState(readRuns);
   const [room, setRoom] = useState<Room>('overview');
-  const [desk, setDesk] = useState<EmployeeId | null>(null);
+  const [desk, setDesk] = useState<{ id: EmployeeId; product?: string } | null>(null);
   const [flat, setFlat] = useState(false);
   const [reset, setReset] = useState(0);
-  const [pdfValues, setPdfValues] = useState<Record<string, string> | null>(null);
+  const [pdfDraft, setPdfDraft] = useState<OfficePdfDraft | null>(null);
+  const [pdfProduct, setPdfProduct] = useState<string | null>(null);
   const [pdfReading, setPdfReading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [startingSearch, setStartingSearch] = useState(false);
@@ -36,18 +38,25 @@ export function OfficePage() {
     [connected], (value) => value?.status === 'running' ? 2000 : value ? 12000 : null,
   );
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const { data: pdfWork } = usePolling(
+    () => pdfProduct ? studioFetch<ProductDetail>(`/products/${encodeURIComponent(pdfProduct)}`) : Promise.resolve(null),
+    [pdfProduct], (product) => product?.actions.running || product?.actions.ai_busy ? 2200 : null,
+  );
   const current = runs[0];
-  const activeEmployee = employees.find((employee) => employee.id === desk);
+  const activeEmployee = employees.find((employee) => employee.id === desk?.id);
   const displayed = room === 'overview' ? employees : employees.filter((employee) => employee.id === room);
   const researchDemo = employeeStatus(runs.find((run) => run.source === 'glowif'), 'research');
   const statuses: Record<EmployeeId, EmployeeStatus> = {
-    materials: pdfReading ? 'running' : pdfValues && Object.keys(pdfValues).length ? 'done'
+    materials: pdfReading ? 'running' : (pdfDraft || pdfProduct) ? 'done'
       : employeeStatus(runs.find((run) => run.source === 'pdf'), 'materials'),
     research: startingSearch || search.data?.status === 'running' ? 'running'
       : researchDemo !== 'idle' ? researchDemo
         : search.data?.status === 'created' ? 'done' : search.data?.status === 'failed' ? 'failed' : 'idle',
-    compliance: employeeStatus(current, 'compliance'),
-    production: employeeStatus(current, 'production'),
+    compliance: pdfWork?.office_preview?.notice && pdfWork.stage === 'plan' ? 'review' : employeeStatus(current, 'compliance'),
+    production: pdfWork?.job?.status === 'queued' ? 'queued'
+      : pdfWork?.actions.running || pdfWork?.actions.ai_busy ? 'running'
+        : pdfWork?.office_preview?.notice || pdfWork?.job?.ok === false ? 'failed'
+          : pdfWork?.pngs.length ? 'done' : employeeStatus(current, 'production'),
   };
 
   useEffect(() => {
@@ -72,9 +81,15 @@ export function OfficePage() {
     setReset((previous) => previous + 1);
   }
 
-  function openDesk(id: EmployeeId) {
+  function openDesk(id: EmployeeId, product?: string) {
     chooseRoom(id);
-    setDesk(id);
+    setDesk({ id, product });
+  }
+
+  function registeredPdf(id: string, move: boolean) {
+    setPdfProduct(id);
+    setPdfDraft(null);
+    if (move) openDesk('production', id);
   }
 
   function launch(instruction: string, source: OfficeSource, trigger: OfficeTrigger, flagged: boolean) {
@@ -107,7 +122,7 @@ export function OfficePage() {
   const planView = (
     <div className="office-plan" aria-label="2D 사무실">
       {displayed.map((item) => (
-        <button type="button" key={item.id} onClick={() => setDesk(item.id)}
+        <button type="button" key={item.id} onClick={() => setDesk({ id: item.id })}
           style={{ '--employee-color': item.color } as CSSProperties}>
           <Icon name={item.icon} size={31} />
           <strong>{item.name}</strong>
@@ -124,12 +139,12 @@ export function OfficePage() {
         {flat ? planView : (
           <SceneBoundary fallback={planView}>
             <Suspense fallback={<p className="office-scene-message" role="status">사무실을 불러오는 중이에요.</p>}>
-              <OfficeScene room={room} statuses={statuses} select={setDesk} reset={reset} reducedMotion={reducedMotion} fallback={planView} />
+              <OfficeScene room={room} statuses={statuses} select={(id) => setDesk({ id })} reset={reset} reducedMotion={reducedMotion} fallback={planView} />
             </Suspense>
           </SceneBoundary>
         )}
         <div className="office-keyboard">
-          {displayed.map((employee) => <button key={employee.id} type="button" onClick={() => setDesk(employee.id)}>{employee.name} 업무 열기</button>)}
+          {displayed.map((employee) => <button key={employee.id} type="button" onClick={() => setDesk({ id: employee.id })}>{employee.name} 업무 열기</button>)}
         </div>
       </section>
       <nav className="office-dock" aria-label="오피스 공간 이동">
@@ -155,10 +170,11 @@ export function OfficePage() {
       </nav>
       {activeEmployee && (
         <OfficeWorkDialog key={activeEmployee.id} employee={activeEmployee} status={statuses[activeEmployee.id]}
-          runs={runs} active={current} blocked={busy(current)} pdfValues={pdfValues} onPdfFill={setPdfValues}
+          runs={runs} active={current} blocked={busy(current)} pdfDraft={pdfDraft} pdfProduct={pdfProduct} onPdfDraft={setPdfDraft} initialProduct={desk?.product}
+          onPdfRegistered={registeredPdf} onViewPdfProduct={(id) => openDesk('production', id)}
           pdfReading={pdfReading}
           search={search.data ?? null} searchError={searchError} startingSearch={startingSearch} onSearch={startLiveSearch}
-          onPdfReading={(reading) => { setPdfReading(reading); if (reading) setPdfValues(null); }}
+          onPdfReading={(reading) => { setPdfReading(reading); if (reading) { setPdfDraft(null); setPdfProduct(null); } }}
           close={() => setDesk(null)} open={openDesk} launch={launch} decide={decide} />
       )}
     </main>

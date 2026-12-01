@@ -176,7 +176,7 @@ export interface StudioEvent {
   cards?: number[];
   types?: string[];
   memo?: string;
-  approved_by?: 'human' | 'eval';
+  approved_by?: 'human' | 'eval' | 'automation';
   design?: string;
   from?: string | null;
 }
@@ -207,6 +207,7 @@ export interface ProductDetail extends ProductSummary {
   check: Report;
   cards: { stage: StudioStage; sources: Source[]; analysis: Analysis; cards: StudioCard[]; brand_mood?: BrandMood } | null;
   validation: (Report & { quality: { coverage: number | null; evidence_rate: number | null; caution: { total: number } | null } | null }) | null;
+  office_preview?: { notice: string | null };
   pngs: { file: string; v: number }[];
   events: StudioEvent[];
   job: StudioJob | null;
