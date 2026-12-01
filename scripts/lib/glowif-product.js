@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { topics } = require('../../config/glowif.json');
+const { conceptOf, publicUrl } = require('./glowif-web-topics');
 
 const MARKER = 'glowif.json';
 const roles = ['cover', 'feature', 'detail', 'usage', 'closing'];
@@ -8,15 +9,21 @@ const roles = ['cover', 'feature', 'detail', 'usage', 'closing'];
 function glowifInfo(dir) {
   try {
     const data = JSON.parse(fs.readFileSync(path.join(dir, MARKER), 'utf8'));
-    const topic = topics.find((entry) => entry.id === data.topic);
-    if (data.source !== 'aihub-71603' || !topic || path.basename(dir) !== `glowif-${topic.slug}`) return null;
+    const web = data.source === 'web-search';
+    const topic = web ? conceptOf(data.concept, data.concept || {}) : topics.find((entry) => entry.id === data.topic);
+    if ((!web && data.source !== 'aihub-71603') || !topic || data.topic !== topic.id || path.basename(dir) !== `glowif-${topic.slug}`) return null;
     if (![data.reviews, data.products].every((n) => Number.isSafeInteger(n) && n > 0)) return null;
     const date = (s) => /^\d{8}$/.test(s) ? s : null;
-    return { source: data.source, topic: topic.id, label: topic.label, reviews: data.reviews, products: data.products, from: date(data.from), to: date(data.to) };
+    const summary = { source: data.source, topic: topic.id, label: topic.label, reviews: data.reviews, products: data.products, from: date(data.from), to: date(data.to) };
+    if (!web) return summary;
+    const evidence = Array.isArray(data.evidence) ? data.evidence.slice(0, 8).map((row) => ({ url: publicUrl(row?.url), date: /^\d{4}-\d{2}-\d{2}$/.test(row?.date) ? row.date : null })).filter((row) => row.url && row.date) : [];
+    return { ...summary, concept: topic, evidence };
   } catch {
     return null;
   }
 }
+
+const topicDefinition = (info) => info?.concept || topics.find((entry) => entry.id === info?.topic);
 
 function glowifPlan(topic) {
   const features = [
@@ -43,7 +50,7 @@ function glowifPlan(topic) {
     `문제 제시: ${topic.situation} ← S1. 부제는 ${copy[0].subtitle}. 제품 일부를 보여줄 수 있어요.`,
     `1장의 답 ‘${topic.feature}’를 소개하고 같은 제품 전체를 보여줘요.`,
     `제형과 용기 특징을 소개해요. 제품 용기를 반복해서 크게 배치하기보다 질감이나 그래픽을 써요.`,
-    '손에 덜고 펴 바르는 두 단계를 읽기 쉽게 나눠요.',
+    `사용법을 두 단계로 나눠요. ${topic.steps.join(' / ')}.`,
     `첫 장의 상황과 제품의 답을 다시 묶어요. ${copy[4].title} / ${copy[4].subtitle}.`,
   ];
   const evidence = [['S1', 'S2', 'S5'], ['S1', 'S2', 'S4'], ['S3', 'S4'], ['S6'], ['S1', 'S2', 'S5', 'S6']];
@@ -107,7 +114,7 @@ function glowifRules(report, data, info) {
     add('cards.image', 'Glowif 제품이 등장하는 카드는 생성된 동일한 제품 누끼(main.png)를 써요');
   }
   if (data.stage === 'plan') return;
-  const topic = topics.find((entry) => entry.id === info.topic);
+  const topic = topicDefinition(info);
   const subtitle = String(first.copy?.subtitle ?? '');
   if (!subtitle.includes(topic.name) || !/[가-힣]/.test(subtitle.replace(topic.name, ''))) {
     add('1번 카드.copy.subtitle', '부제에 제품 이름과 1장 상황에 대한 답을 넣어 주세요');
@@ -120,4 +127,4 @@ function glowifRules(report, data, info) {
   }
 }
 
-module.exports = { MARKER, glowifInfo, glowifPlan, glowifRules };
+module.exports = { MARKER, glowifInfo, topicDefinition, glowifPlan, glowifRules };

@@ -8,6 +8,7 @@
 
 | 날짜 | 도구 | 이슈·브랜치 | 바뀐 점 |
 |---|---|---|---|
+| 2026-12-01 | Codex | #142 · `feat/142-glowif-web-research` | 작업실 Glowif 검색 버튼과 KT 새벽 작업이 같은 Codex 웹 검색·후보 저장을 사용해요. 한 번에 제품 최대 3개·후기 제품당 4건, 최근 본 상품은 14일 제외, 여러 소구점은 다음 실행에 이어 써요. |
 | 2026-11-24 | Claude | #138 · `fix/138-ig-media-group` | **KT 인스타 게시 이미지 403**: `ig-fixed-media.js`가 `fs.copyFile`로 JPEG를 공개 폴더(`ig-media`, cardnews-media)에 복사하면 제품 폴더 그룹(cardnews-data)이 따라와 웹 게이트웨이가 못 읽음 → "고정 공개 주소에서 게시 이미지를 읽지 못했어요". 새 파일로 쓰고 `inheritGroup`으로 폴더 그룹을 따르게 함 |
 | 2026-11-24 | Claude | #136 · `fix/136-export-publish-perms` | **KT 내보내기·인스타 게시**: ① 웹 데이터 `project.schema.json`의 template이 기본 템플릿만 받아 브랜드 무드 `question`(#114) 카드가 있으면 "스키마 검사 실패" → 디자인 묶음 전용 템플릿 허용·이름표 추가, `templates.json`과 어긋나면 테스트 실패. ② Node `copyFileSync`·`cpSync`·`renameSync`가 임시 폴더(cardnews-web) 그룹을 가져와 제품 폴더 그룹 상속(cardnews-data)이 무시 → 게시 서비스가 `cards.json`을 못 읽어 "카드 데이터가 없어요". `common.inheritGroup`으로 작업 반영·AI 카드·AI 배경·Glowif 뒤 폴더 그룹으로 맞춤. 서버 기존 파일은 `chgrp -R cardnews-data`로 바로잡음 |
 | 2026-11-24 | Claude | #134 · `fix/134-render-cutout` | **최종 카드 제품 사진 누끼**: 누끼를 AI 배경 요청에만 써서 흰 배경 사진이 카드에 흰 사각형째로 얹혔음. `render.js`가 투명하지 않은 제품 사진의 누끼를 `output/cutout/<파일>_png.png`로 만들어 카드에 씀(원본보다 새로우면 재사용, 이미 투명하면 원본). 원본 `images/`는 그대로 |
@@ -17,12 +18,15 @@
 | 2026-11-24 | Claude | #125 · `fix/125-friendly-failures` | **웹 구성안이 입력 확인에서 항상 멈추던 문제**: `package.json`의 게시 전 점검 이름 `precheck`를 npm이 `npm run check` 앞에 자동 실행(제품ID 없이 실패) → **`npm run publish-check`로 이름 변경**, `pre·post` 이름 충돌 검사 추가(`tests/job-runner.test.js`). **실패 안내를 쉬운 말로**: `web/src/studio/status.ts`의 `failureGuide`(오류 코드+Claude 글 → 입력/카드/다시/기다림/관리자), 고칠 곳 목록(입력 칸 이름을 누르면 `/studio/<id>/edit?field=<칸>`으로 이동·표시, 카드 번호·칸), 원문·오류 코드는 「자세한 기록」에 접고 복사. 입력 확인·검증·카드별 문제·제작 기록의 오류 코드도 우리말 꼬리표. 인스타 오류 안내(`explain`)도 할 일 먼저·관리자 단서는 괄호 |
 | 2026-11-24 | Claude | #123 · `feat/123-deploy-mail` | **배포 실패 메일 알림**: CI 실패·빌드 실패·되돌림·되돌린 뒤 이상 때 `ops/kt/deploy/notify.py`가 Resend HTTPS API로 메일(KT는 메일 포트 막힘). 설정 `/etc/cardnews/notify.env`(root 600, `RESEND_API_KEY`·`NOTIFY_EMAIL`), 없으면 알림 없이 배포. 시험 `cardnews-deploy.sh --test-notify`. 운영 안내 「실패 메일 알림」 |
 | 2026-11-24 | Claude | #120 · `feat/120-ci-cd` | **CI/CD**: GitHub Actions `CI`(PR·main, `npm test`·웹 빌드·`test:web`, 읽기 권한만)를 main 필수 검사로. KT는 `cardnews-deploy.timer`가 5분마다 main을 가져와 CI 성공 커밋만 배포 — 작업·게시·30분 안 예약이 있으면 미룸, 권한 없는 `cardnews-build`가 `/opt/cardnews/releases/<커밋>`에 빌드, `/opt/cardnews/app` 연결 전환, 정상 응답 없으면 자동 되돌리기. 작업실 하단에 배포 버전 표시(`CARDNEWS_DEPLOY_STATUS_FILE`). **main 병합 = 5~10분 뒤 KT 반영**. 운영 안내 「자동 배포」 |
-| 2026-11-24 | Claude | #118 · `chore/118-remove-brand-assets` | **공개 저장소에서 실제 브랜드(달바) 자료 뺌**: 저장소는 공개 유지(이규동 결정). `products/dalba-toneup-purple/`·`eval/inputs/eval-toneup-purple/`(공식몰 누끼컷·상세 문구)은 Git 추적에서 빼고 `.gitignore`에 추가 — 각자 컴퓨터에만 둬요. 달바 사진을 합성한 시안 PNG·HTML(`docs/research/dalba-purple-redesign/`, `design-reference-review/`)은 삭제, 분석 글은 유지. 과거 이력에는 남아요(이력 재작성 안 함) |
-| 2026-11-24 | Claude | #116 · `fix/116-kt-studio-hardening` (`feat/112` 위) | **KT 작업실 보안 보강**: 제작 작업·자료 채우기의 Claude가 작업 폴더 밖을 못 읽게 `--settings`(`blockReads/WritesOutsideWorkingDirectories`, Claude Code 2.1.257+)와 로그인 정보 경로 `Read(...)` 차단을 넣고 경로 제한 없는 Read·Glob·Grep 허용을 뺐어요. Caddy 접근 기록(JSON)·HSTS, fail2ban(401 10회/10분 → 443 1시간 차단). KT에 반영·확인 완료(가짜 파일 시험, 실제 IP 기록, 차단 규칙). 자세한 내용은 `docs/kt-studio-deployment.md` 「보안 보강」 |
-| 2026-11-18 | Codex | #112 · `feat/112-kt-studio-publish` | KT 작업실과 게시 JPEG의 기준 주소를 무료 서브도메인 HTTPS로 바꿨어요. 팀원별 로그인, 비로그인 접근 차단, 게시 프로세스와 외부의 JPEG 조회를 확인했어요. |
-| 2026-11-18 | Codex | #110 · `feat/110-instagram-publish-unified` · [PR #111](https://github.com/lgdl24/Cardnews-automation/pull/111) | 사용자 승인으로 #109를 main에 병합했어요. CLI·웹 게시 관리자/기록·프로세스 잠금·불분명 상태·예약을 통합했고 실제 게시 없이 265/31 검사·빌드를 통과했어요. 사용법은 `docs/instagram-publish.md`예요. |
-| 2026-11-17 | Codex | #107 · `feat/107-instagram-caption` · [PR #109](https://github.com/lgdl24/Cardnews-automation/pull/109) | B 방식으로 승인 근거 기반의 새 게시 글 작성·별도 의미 검토를 추가했어요. 첫 줄 AI 활용·맥락별 태그, 카드/원문/규칙 변경 무효화, CLI·웹·점검 캡션 일치와 사람 재확인을 연결했어요. 편집 UI·실제 게시·예약은 실행하지 않았어요. 아래 #107 절을 확인해요. |
-| 2026-11-17 | Claude | PR #91·#93·#95·#98·#99·#101·#103·#105 → `main` | **열린 PR 8개 main 병합 (이규동 결정)**: 이용석 #89·#92·#94·#97·#100, 작업실 개편 #102, 인스타 B1~B4·Unified Login(#96)·B5(#104). 입력 화면은 #92의 01 자료·브랜드 → 02 채운 내용 확인 → 03 제작 조건 구성 위에 #102의 단계별 진행·선택 항목 접기·오류 요약·임시 저장. AI 배경 패널은 #102 접기 구조 + #89 채팅 대체(요청문 복사·이미지 올리기). `render.js`는 AI 활용 메타데이터 + 브랜드 배치 둘 다, `brand.js` 배경 요청문 3종(Codex·채팅·합성) 모두 의료·약사·전문가·흰 가운 금지. 병합 뒤 main: `npm test` 245, `test:web` 30, `test:render` 17, 웹 빌드 통과 |
+
+## 현재 작업 — Glowif 공개 후기 검색 #142 (Codex, 2026-12-01)
+
+- [이슈 #142](https://github.com/lgdl24/Cardnews-automation/issues/142), `feat/142-glowif-web-research`, 시작점 `ef8236b`. [기능 안내](glowif.md)와 [KT 운영 안내](kt-studio-deployment.md#glowif-하루-한-번-129142)를 참고해요.
+- 작업실 버튼과 새벽 타이머는 `scripts/glowif.js`의 같은 검색 흐름을 실행해요. 이전 서비스의 ZIP 인자는 호환하고, 새로운 서비스 파일은 ZIP 조건을 제거해요. 기존 실행 시간(04:13±10분)은 유지해요.
+- 제품 최대 3개·후기 제품당 4건, 최근 검토 상품 14일 제외, 최근 30일 근거, 후기 5건·상품 3개 기준이에요. 저장한 후보를 다음 실행에 사용하고, 같은 불편·사용 상황 및 동시 실행을 막아요. 검토용 초안은 기존 제작 단계로 넘겨요.
+- 실제 Codex 검색을 세 번 실행해 직전에 확인한 상품을 제외하고 매번 상품 3개를 골랐어요. 마지막 실행에서는 [Target 공개 후기](https://www.target.com/p/-/A-94796929) 4건에서 서로 다른 소구점 4개를 보관했어요. 같은 불편이 여러 상품에서 나온 근거는 아직 부족해 초안을 건너뛰었어요.
+- 모의 검색·기존 누끼 시험에서 다음날 상품 제외, 후보 이어쓰기, 검토 대기 구성안 생성, 기존 5장과 문구 검사를 확인했어요. `npm test` 297개, `npm run test:web` 37개, `npm run test:render` 19개, 웹 빌드가 통과했어요.
+- 서버 설치와 운영 상태 확인은 PR 병합·배포 후에 진행해요.
 
 ## 현재 작업 — Glowif 리뷰 기반 제작 #127 (Codex, 2026-11-24)
 

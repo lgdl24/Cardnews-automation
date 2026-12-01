@@ -1,4 +1,4 @@
-// 권한 있는 로컬 AI-Hub ZIP → 제품 누끼와 검토 대기 구성안. 게시나 예약은 호출하지 않아요.
+// 공개 후기 검색 또는 로컬 AI-Hub ZIP → 제품 누끼와 검토 대기 구성안.
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -11,6 +11,7 @@ const { checkInput } = require('./check-input');
 const { validate } = require('./validate');
 const { launchBrowser } = require('./lib/card-html');
 const { runCodex, generatedPath, codexImageEnv } = require('./ai-card');
+const { runResearch, researchStatus } = require('./lib/glowif-web');
 
 const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -119,7 +120,9 @@ async function createDraft(stats, candidate, { image, productsDir = path.dirname
     fs.copyFileSync(file, path.join(images, 'main.png'));
     fs.writeFileSync(path.join(staged, 'input.md'), plan.input);
     fs.writeFileSync(path.join(staged, 'cards.json'), JSON.stringify(plan.cards, null, 2) + '\n');
-    fs.writeFileSync(path.join(staged, MARKER), JSON.stringify({ source: stats.source, topic: topic.id, reviews, products, from: stats.from, to: stats.to }, null, 2) + '\n');
+    const marker = { source: stats.source, topic: topic.id, reviews, products, from: stats.from, to: stats.to };
+    if (stats.source === 'web-search') Object.assign(marker, { concept: topic, evidence: stats.evidence });
+    fs.writeFileSync(path.join(staged, MARKER), JSON.stringify(marker, null, 2) + '\n');
     const previous = process.env.CARDNEWS_PRODUCTS_DIR;
     process.env.CARDNEWS_PRODUCTS_DIR = lock;
     try {
@@ -159,11 +162,25 @@ function pickDaily(ranked, productsDir = productsRoot()) {
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { scan: { type: 'boolean' }, topic: { type: 'string' }, image: { type: 'string' }, daily: { type: 'boolean' }, 'dry-run': { type: 'boolean' } },
+    options: { scan: { type: 'boolean' }, topic: { type: 'string' }, image: { type: 'string' }, daily: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, web: { type: 'boolean' }, aihub: { type: 'boolean' } },
   });
-  if (positionals.length !== 1) throw new Error('사용법: npm run glowif -- <AI-Hub ZIP> [--scan] [--topic 주제] [--image 투명PNG] | --daily [--dry-run]');
   if (values.daily && (values.topic || values.image || values.scan)) throw new Error('--daily는 --topic·--image·--scan과 함께 쓰지 않아요.');
-  if (values['dry-run'] && !values.daily) throw new Error('--dry-run은 --daily와 함께 써요.');
+  if (values.web && (values.aihub || values.topic || values.image || values.scan)) throw new Error('--web은 파일 분석 옵션과 함께 쓰지 않아요.');
+  if (values['dry-run'] && !values.daily && !values.web) throw new Error('--dry-run은 --daily 또는 --web과 함께 써요.');
+  if (values.web || (values.daily && !values.aihub)) {
+    // 기존 KT 서비스 파일의 ZIP 인자 하나도 받아요. 병합 후 기존 타이머가 자동으로 웹 검색을 사용해요.
+    if (positionals.length > (values.daily && !values.web ? 1 : 0)) throw new Error('웹 검색에 별도 입력 파일을 지정하지 않아요.');
+    const productsDir = productsRoot();
+    if (values['dry-run']) {
+      console.log(JSON.stringify(researchStatus(productsDir)));
+      return;
+    }
+    const result = await runResearch({ productsDir, createDraft, log: console.log });
+    if (result.status === 'busy') console.log('진행 중인 Glowif 검색이 있어요.');
+    if (result.status === 'failed') process.exitCode = 1;
+    return;
+  }
+  if (positionals.length !== 1) throw new Error('사용법: npm run glowif -- --web | --daily | <AI-Hub ZIP> [--scan] [--topic 주제] [--image 투명PNG]');
   const stats = scan(positionals[0]);
   const ranked = candidates(stats);
   console.log(`AI-Hub 리뷰 ${stats.reviews}건 · ${stats.from ?? '?'}~${stats.to ?? '?'}`);

@@ -17,8 +17,7 @@ const { spawn } = require('child_process');
 const { paths, readJson, requireProductId, inheritGroup } = require('./lib/common');
 const { pad, launchBrowser } = require('./lib/card-html');
 const { cardKey, staleTargets, applyAiCards, aiTargets } = require('./lib/ai-cards');
-const { glowifInfo } = require('./lib/glowif-product');
-const { topics } = require('../config/glowif.json');
+const { glowifInfo, topicDefinition } = require('./lib/glowif-product');
 const { stampProduct } = require('./lib/ai-disclosure');
 
 const BASE = 1024; // AI에 주는 바탕 크기
@@ -311,7 +310,7 @@ async function run(id, { only = null, staleOnly = false, tries = 3, log = consol
   if (!['copy', 'approved'].includes(data.stage)) throw new Error(`문구 작업 뒤에 쓸 수 있어요 (지금 단계: ${data.stage})`);
   const cards = data.cards || [];
   const glowif = glowifInfo(pdir);
-  const topic = glowif && topics.find((item) => item.id === glowif.topic);
+  const topic = topicDefinition(glowif);
   if (topic && data.stage === 'approved') throw new Error('승인한 Glowif 이미지는 다시 만들 수 없어요.');
   const apply = () => {
     const result = applyAiCards(pdir, cards);

@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 const aiCards = require('./ai-cards');
 const { glowifInfo } = require('./glowif-product');
+const { researchStatus } = require('./glowif-web');
 const brand = require('./brand');
 const { extractInput } = require('./extract-input');
 const figmaPush = require('../figma-push');
@@ -109,6 +110,7 @@ function createStudio({
   figmaExportFn,
   renderFn,
   aiCardFn,
+  glowifResearchFn,
   // 무드 '브랜드': 구성안 작업 전 브랜드 페이지 스냅샷, 문구·출력 작업 뒤 카드별 GPT 배경(A안, 글자는 코드). CARDNEWS_AI_BG=off 로 자동 배경 끔
   brandSnapshotFn,
   aiBgFn,
@@ -159,6 +161,31 @@ function createStudio({
 
   // 스크립트(check·validate·export)는 이 제품 폴더를 보도록 경로를 넘겨 별도 프로세스로 실행
   const scriptEnv = (extra = {}) => ({ ...process.env, CARDNEWS_PRODUCTS_DIR: productsDir, ...extra });
+  let glowifRun = null;
+  let glowifFailure = null;
+  function glowifStatus() {
+    const recorded = researchStatus(productsDir);
+    if (glowifRun && (!recorded.started_at || recorded.started_at < glowifRun)) {
+      return { status: 'running', step: 'discover', started_at: glowifRun, message: 'Codex 검색을 시작하고 있어요.' };
+    }
+    if (glowifFailure && (!recorded.started_at || recorded.started_at < glowifFailure.started_at)) return glowifFailure;
+    return recorded;
+  }
+  function startGlowifResearch() {
+    if (glowifRun || glowifStatus().status === 'running') throw new HttpError(409, 'Glowif 검색이 이미 실행 중이에요.');
+    const started = new Date().toISOString();
+    glowifRun = started;
+    glowifFailure = null;
+    const execute = glowifResearchFn || (() => new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [path.join(root, 'scripts', 'glowif.js'), '--web'], { cwd: root, env: scriptEnv(), stdio: 'ignore' });
+      child.on('error', reject);
+      child.on('close', (code) => code === 0 ? resolve() : reject(new Error('search failed')));
+    }));
+    Promise.resolve().then(execute).catch(() => {
+      glowifFailure = { status: 'failed', started_at: started, message: 'Glowif 검색 작업을 끝내지 못했어요. 보관한 후보는 다음 실행에서 이어 쓸 수 있어요.' };
+    }).finally(() => { glowifRun = null; });
+    return { status: 'running', step: 'discover', started_at: started, message: 'Codex 검색을 시작하고 있어요.' };
+  }
 
   function requireId(id) {
     if (!ID_RE.test(id || '')) throw new HttpError(400, '제품ID는 영문 소문자·숫자·하이픈만 쓸 수 있어요');
@@ -272,7 +299,7 @@ function createStudio({
 
   function productSummary(id) {
     const dir = productDir(id);
-    const glowif = glowifInfo(dir);
+    const { concept, ...glowif } = glowifInfo(dir) || {};
     const input = parseInput(fs.readFileSync(path.join(dir, 'input.md'), 'utf8'));
     const cards = readJsonSafe(path.join(dir, 'cards.json'));
     const events = readEventsFrom(logFile(id));
@@ -295,7 +322,7 @@ function createStudio({
       png_count: pngFiles.length,
       last_job: lastFinish ? { kind: lastFinish.kind || null, ok: Boolean(lastFinish.ok), error_code: lastFinish.error_code || null, ts: lastFinish.ts } : null,
       instagram: publisher.summary(id),
-      ...(glowif ? { glowif } : {}),
+      ...(glowif.source ? { glowif } : {}),
     };
   }
 
@@ -885,6 +912,10 @@ function createStudio({
 
     if (method === 'GET' && parts[0] === 'status' && parts.length === 1) {
       return send(res, 200, { ok: true, mode: 'web', claude: claudeStatus(), job: current ? publicJob(current) : null, jobs: jobsOverview(), deploy: deployStatus(), form: loadForm(), revision_types: readJson(path.join(root, 'config', 'revision-types.json')).types.map(({ code, label, example }) => ({ code, label, example })) });
+    }
+    if (parts[0] === 'glowif' && parts[1] === 'research' && parts.length === 2) {
+      if (method === 'GET') return send(res, 200, glowifStatus());
+      if (method === 'POST') return send(res, 202, startGlowifResearch());
     }
     if (method === 'GET' && parts[0] === 'products' && parts.length === 1) {
       const glowifOnly = url.searchParams.get('source') === 'glowif';
