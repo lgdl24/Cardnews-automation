@@ -2,7 +2,7 @@
 // 입력 폼은 config/input-form.json 정의로 그림 → 저장하면 서버가 products/<제품ID>/input.md를 만들고 입력 확인
 // 입력 부담 줄이기: 필수 먼저, 선택 글 항목은 접기 · 제출 때 오류 요약 · 글 입력은 브라우저에 임시 저장(이미지 제외)
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams, useBlocker, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useBlocker, useSearchParams } from 'react-router';
 import { studioFetch, useStudioStatus, imageUrl, type ExtractResult, type FormDef, type FormField, type ProductDetail } from '../../studio/api';
 import { ErrorState, Loading } from '../../components/StateView';
 import { Icon } from '../../components/Icon';
@@ -26,9 +26,10 @@ interface Draft { productId: string; values: Values; saved_at: string }
 export function ProductFormPage() {
   const { status } = useStudioStatus();
   const { id } = useParams();
+  const { state } = useLocation();
   if (status === undefined) return <div className="page"><Loading /></div>;
   if (status === null) return <StudioOff />;
-  return <ProductForm key={id ?? 'new'} form={status.form} editId={id} />;
+  return <ProductForm key={id ?? 'new'} form={status.form} editId={id} officeValues={id ? undefined : state?.officePdfValues} />;
 }
 
 const draftKey = (editId?: string) => `cardnews-draft:${editId ?? 'new'}`;
@@ -37,7 +38,7 @@ function readDraft(key: string): Draft | null {
 }
 const filled = (v: string | undefined) => Boolean(v && v.trim());
 
-function ProductForm({ form, editId }: { form: FormDef; editId?: string }) {
+function ProductForm({ form, editId, officeValues }: { form: FormDef; editId?: string; officeValues?: Values }) {
   const navigate = useNavigate();
   const fields = useMemo(() => form.groups.flatMap((g) => g.fields), [form]);
   const imageField = fields.find((f) => f.type === 'images');
@@ -47,7 +48,11 @@ function ProductForm({ form, editId }: { form: FormDef; editId?: string }) {
     ...fields.filter((f) => f.default !== undefined).map((f) => [f.key, String(f.default)]),
   ]), [fields]);
   const [productId, setProductId] = useState(editId ?? '');
-  const [values, setValues] = useState<Values>(defaults);
+  const [values, setValues] = useState<Values>(() => ({
+    ...defaults, ...Object.fromEntries(fields
+      .filter((field) => typeof officeValues?.[field.key] === 'string' && field.type !== 'images')
+      .map((field) => [field.key, officeValues?.[field.key] ?? ''])),
+  }));
   const [images, setImages] = useState<ImageRow[]>([]);
   const [loading, setLoading] = useState(Boolean(editId));
   const [loadError, setLoadError] = useState<Error | null>(null);
@@ -336,7 +341,11 @@ function ProductForm({ form, editId }: { form: FormDef; editId?: string }) {
 
 // 자료로 채우기: 제품 소개 PDF·이미지·글을 올리면 내 컴퓨터의 Claude Code가 읽고 '제품 정보' 칸 초안을 채움.
 // 저장은 하지 않음 — 채워진 내용을 사람이 원문과 대조해 고친 뒤 저장해야 원문(input.md)이 됨
-function MaterialsFill({ fields, onFill, onAddImages }: { fields: FormField[]; onFill: (v: Values) => void; onAddImages: (files: FileList) => void }) {
+export function MaterialsFill({ fields, onFill, onAddImages, onReadingChange, readingElsewhere = false, pdfOnly = false }: {
+  fields: FormField[]; onFill: (v: Values) => void; onAddImages?: (files: FileList) => void;
+  onReadingChange?: (reading: boolean) => void; readingElsewhere?: boolean; pdfOnly?: boolean;
+}) {
+  const titleId = useId();
   const [files, setFiles] = useState<FileList | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ExtractResult | null>(null);
@@ -350,12 +359,16 @@ function MaterialsFill({ fields, onFill, onAddImages }: { fields: FormField[]; o
   }, [busy]);
   const imageFiles = files ? [...files].filter((f) => /\.(png|jpe?g)$/i.test(f.name)) : [];
   const run = async () => {
-    if (!files || !files.length) return;
+    if (!files?.length || busy || readingElsewhere) return;
     setBusy(true);
-    setStarted(Date.now());
+    onReadingChange?.(true);
+    const beginning = Date.now();
+    setStarted(beginning);
+    setNow(beginning);
     setError(null);
     setResult(null);
     try {
+      if (pdfOnly && [...files].some((f) => !/\.pdf$/i.test(f.name))) throw new Error('PDF 파일을 골라 주세요.');
       if ([...files].some((f) => f.size > 20 * 1024 * 1024)) throw new Error('자료는 파일당 20MB 이하로 올려 주세요.');
       const payload = await Promise.all([...files].map((f) => new Promise<{ name: string; data: string }>((resolve, reject) => {
         const reader = new FileReader();
@@ -376,33 +389,36 @@ function MaterialsFill({ fields, onFill, onAddImages }: { fields: FormField[]; o
       setError((err as Error).message);
     } finally {
       setBusy(false);
+      onReadingChange?.(false);
     }
   };
   const sec = started ? Math.round((now - started) / 1000) : 0;
   return (
-    <section className="materials-fill" aria-labelledby="materials-title">
+    <section className="materials-fill" aria-labelledby={titleId}>
       <div>
-        <h2 id="materials-title" className="panel-title">자료로 채우기 <em className="opt">선택</em></h2>
-        <p className="field-guide">제품 소개 PDF·이미지·글을 올리면 Claude가 읽고 '제품 정보' 칸을 채워요. 자료에 적힌 문장만 옮기고, 없는 내용은 비워 둬요. <strong>채워진 내용은 원문과 대조해 확인한 뒤 저장해 주세요.</strong></p>
+        <h2 id={titleId} className="panel-title">{pdfOnly ? '제품 PDF 올리기' : <>자료로 채우기 <em className="opt">선택</em></>}</h2>
+        {pdfOnly ? <p className="field-guide">Claude가 PDF에서 제품 정보를 찾아요. 추출 내용을 확인한 뒤 새 제작으로 넘길 수 있어요.</p>
+          : <p className="field-guide">제품 소개 PDF·이미지·글을 올리면 Claude가 읽고 '제품 정보' 칸을 채워요. 자료에 적힌 문장만 옮기고, 없는 내용은 비워 둬요. <strong>채워진 내용은 원문과 대조해 확인한 뒤 저장해 주세요.</strong></p>}
       </div>
       <label className="btn file-btn">
-        <span><Icon name="doc" size={18} /> {files?.length ? [...files].map((f) => f.name).join(', ') : '자료 고르기'}</span>
-        <span className="muted">PDF·PNG·JPG·TXT·MD, 파일당 20MB</span>
-        <input type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.md,application/pdf,image/png,image/jpeg,text/plain,text/markdown" multiple onChange={(e) => { setFiles(e.target.files); setResult(null); }} />
+        <span><Icon name="doc" size={18} /> {files?.length ? [...files].map((f) => f.name).join(', ') : pdfOnly ? 'PDF 고르기' : '자료 고르기'}</span>
+        <span className="muted">{pdfOnly ? 'PDF' : 'PDF·PNG·JPG·TXT·MD'}, 파일당 20MB</span>
+        <input type="file" accept={pdfOnly ? '.pdf,application/pdf' : '.pdf,.png,.jpg,.jpeg,.txt,.md,application/pdf,image/png,image/jpeg,text/plain,text/markdown'}
+          multiple disabled={busy || readingElsewhere} onChange={(e) => { setFiles(e.target.files); setResult(null); }} />
       </label>
       <div className="action-bar" style={{ marginTop: 0 }}>
-        <button type="button" className="btn btn-primary" disabled={busy || !files || !files.length} onClick={run}>
-          {busy ? <><span className="spinner spinner-sm" aria-hidden="true" /> 자료 읽는 중 · {sec}초</> : '자료로 칸 채우기'}
+        <button type="button" className="btn btn-primary" disabled={busy || readingElsewhere || !files?.length} onClick={run}>
+          {busy ? <><span className="spinner spinner-sm" aria-hidden="true" /> 자료 읽는 중 · {sec}초</> : pdfOnly ? 'Claude에게 PDF 읽어 달라고 하기' : '자료로 칸 채우기'}
         </button>
-        {busy && <span className="muted" role="status">이 컴퓨터의 Claude Code가 읽고 있어요. 보통 1~3분 걸려요.</span>}
+        {(busy || readingElsewhere) && <span className="muted" role="status">Claude Code가 읽고 있어요. 보통 1~3분 걸려요.</span>}
       </div>
       {error && <p className="notice notice-error" role="alert">{error}</p>}
       {result && (
         <div className="notice notice-info" role="status">
-          <p>제품 정보 칸을 채웠어요. 원문과 다른 곳이 없는지 확인해 주세요.</p>
+          <p>{pdfOnly ? 'PDF를 읽었어요. 아래에서 추출한 내용을 확인해 주세요.' : '제품 정보 칸을 채웠어요. 원문과 다른 곳이 없는지 확인해 주세요.'}</p>
           {result.missing.length > 0 && <p>자료에서 찾지 못한 칸: {result.missing.join(', ')} — 직접 채워 주세요.</p>}
           {result.warnings.map((w) => <p key={w}>[경고] {w}</p>)}
-          {imageFiles.length > 0 && files && (
+          {imageFiles.length > 0 && files && onAddImages && (
             <div className="action-bar">
               <button type="button" className="btn btn-small" onClick={() => { const dt = new DataTransfer(); imageFiles.forEach((f) => dt.items.add(f)); onAddImages(dt.files); }}>
                 올린 이미지 {imageFiles.length}장을 이미지 칸에 추가

@@ -1,8 +1,8 @@
 export const employees = [
-  { id: 'manager', name: 'Manager', role: '업무 배정', color: '#9c8bfa', desk: [-3.7, -2.5] },
-  { id: 'researcher', name: 'Researcher', role: '자료·후기 조사', color: '#63c5ad', desk: [3.7, -2.5] },
-  { id: 'developer', name: 'Developer', role: '표현·근거 검토', color: '#66a9f1', desk: [-3.7, 2.5] },
-  { id: 'designer', name: 'Designer', role: '카드 시안', color: '#ed9db5', desk: [3.7, 2.5] },
+  { id: 'materials', name: '자료 담당', model: 'Claude · 제품 PDF', icon: 'doc', color: '#a99bf3', desk: [-3.7, -2.5] },
+  { id: 'research', name: '후기 조사', model: 'Codex · Glowif 검색', icon: 'search', color: '#69cbb2', desk: [3.7, -2.5] },
+  { id: 'compliance', name: '표현 검토', model: 'Claude · 표현과 근거', icon: 'check', color: '#85b8f0', desk: [-3.7, 2.5] },
+  { id: 'production', name: '카드 제작', model: 'GPT · 이미지와 5장 카드', icon: 'image', color: '#e8a3ba', desk: [3.7, 2.5] },
 ] as const;
 
 export type Employee = (typeof employees)[number];
@@ -11,17 +11,23 @@ export type OfficeSource = 'pdf' | 'glowif';
 export type OfficeTrigger = 'manual' | 'scheduled';
 export type EmployeeStatus = 'idle' | 'queued' | 'running' | 'review' | 'done' | 'failed';
 
+export interface GlowifSearch {
+  status: 'idle' | 'running' | 'skipped' | 'created' | 'failed';
+  message?: string;
+  draft_id?: string | null;
+}
+
 export const employeeStatusLabel: Record<EmployeeStatus, string> = {
   idle: '대기', queued: '배정 대기', running: '작업 중', review: '검토 대기', done: '완료', failed: '수정 필요',
 };
 
-const tasks = {
-  pdf: { manager: '업무 분배', researcher: 'PDF 제품 정보 추출', developer: '카드 문구와 PDF 근거 확인', designer: '카드뉴스 구성안 작성' },
-  glowif: { manager: '업무 분배', researcher: '공개 후기 조사', developer: '카드 문구와 후기 근거 확인', designer: '가상 제품 카드뉴스 구성안 작성' },
-} satisfies Record<OfficeSource, Record<EmployeeId, string>>;
+const workflows = {
+  pdf: [{ owner: 'materials', label: 'PDF에서 제품 정보 추출' }, { owner: 'compliance', label: '카드 문구와 PDF 근거 확인' }, { owner: 'production', label: '카드뉴스 구성안 작성' }],
+  glowif: [{ owner: 'research', label: '공개 후기에서 소구점 조사' }, { owner: 'compliance', label: '카드 문구와 후기 근거 확인' }, { owner: 'production', label: '가상 제품 카드뉴스 구성안 작성' }],
+} as const;
 
-const stepDuration = [850, 2400, 1500, 2300] as const;
-const sessionKey = 'cardnews-office-demo-v1';
+const stepDuration = [2100, 1700, 1650] as const;
+const sessionKey = 'cardnews-office-demo-v2';
 
 export const examples = {
   pdf: '제품 소개 PDF에서 젤크림의 주요 특징을 정리해 카드뉴스 구성안을 만들어줘.',
@@ -29,7 +35,7 @@ export const examples = {
 } satisfies Record<OfficeSource, string>;
 
 type RunStatus = Exclude<EmployeeStatus, 'idle' | 'queued'>;
-type Step = 0 | 1 | 2 | 3;
+type Step = 0 | 1 | 2;
 type Decision = { by: '사용자'; at: number; accepted: boolean };
 type Activity = { owner: EmployeeId; at: number; text: string };
 
@@ -53,58 +59,60 @@ export function runTitle(run: OfficeRun) {
 }
 
 export function employeeTask(source: OfficeSource, id: EmployeeId) {
-  return tasks[source][id];
+  return workflows[source].find((task) => task.owner === id)?.label;
 }
 
 export function employeeStatus(run: OfficeRun | undefined, id: EmployeeId): EmployeeStatus {
   if (!run) return 'idle';
-  const index = employees.findIndex((p) => p.id === id);
+  const index = workflows[run.source].findIndex((task) => task.owner === id);
+  if (index === -1) return 'idle';
   if (run.status === 'done' || index < run.step) return 'done';
   if (index > run.step) return run.status === 'failed' ? 'idle' : 'queued';
   return run.status;
 }
 
 export function startRun(instruction: string, source: OfficeSource, trigger: OfficeTrigger, flagged: boolean, now: number): OfficeRun {
+  const { owner, label } = workflows[source][0];
   return {
     id: crypto.randomUUID(), instruction, source, trigger, flagged, status: 'running', step: 0, startedAt: now,
     dueAt: now + stepDuration[0], decision: null,
-    events: [{ owner: 'manager', at: now, text: '요청을 접수하고 직원별 업무를 배정했어요.' }],
+    events: [{ owner, at: now, text: `${label} 작업을 시작했어요.` }],
   };
 }
 
 export function advanceRun(run: OfficeRun, now: number): OfficeRun {
   if (run.status !== 'running' || run.dueAt === null || now < run.dueAt) return run;
-  if (run.step === 2) {
+  if (run.step === 1) {
     return {
       ...run, status: 'review', dueAt: null,
-      events: [...run.events, { owner: 'developer', at: now, text: '표현·근거 확인 결과가 나왔어요. 팀원의 판단을 기다리고 있어요.' }],
+      events: [...run.events, { owner: 'compliance', at: now, text: '표현·근거 확인 결과가 나왔어요. 팀원의 판단을 기다리고 있어요.' }],
     };
   }
-  if (run.step === 3) {
+  if (run.step === 2) {
     return {
       ...run, status: 'done', dueAt: null,
-      events: [...run.events, { owner: 'designer', at: now, text: '카드뉴스 5장 구성안 예시를 준비했어요.' }],
+      events: [...run.events, { owner: 'production', at: now, text: '카드뉴스 5장 구성안 예시를 준비했어요.' }],
     };
   }
-  return beginStep(run, run.step === 0 ? 1 : 2, now);
+  return beginStep(run, 1, now);
 }
 
 function beginStep(run: OfficeRun, step: Step, now: number): OfficeRun {
-  const owner = employees[step].id;
+  const { owner, label } = workflows[run.source][step];
   return {
     ...run, status: 'running', step, dueAt: now + stepDuration[step],
-    events: [...run.events, { owner, at: now, text: `${employeeTask(run.source, owner)} 작업을 시작했어요.` }],
+    events: [...run.events, { owner, at: now, text: `${label} 작업을 시작했어요.` }],
   };
 }
 
 export function decideRun(run: OfficeRun, accepted: boolean, now: number): OfficeRun {
   if (run.status !== 'review' || (run.flagged && accepted)) return run;
   const event = {
-    owner: 'developer' as const, at: now,
+    owner: 'compliance' as const, at: now,
     text: accepted ? '사용자가 표현·근거를 확인했어요.' : '사용자가 문구를 돌려보냈어요. 수정이 필요해요.',
   };
   const reviewed = { ...run, decision: { accepted, at: now, by: '사용자' as const }, events: [...run.events, event] };
-  return accepted ? beginStep(reviewed, 3, now) : { ...reviewed, status: 'failed', dueAt: null };
+  return accepted ? beginStep(reviewed, 2, now) : { ...reviewed, status: 'failed', dueAt: null };
 }
 
 export function readRuns(): OfficeRun[] {

@@ -6,14 +6,15 @@ import { employees, type Employee, type EmployeeId, type EmployeeStatus } from '
 
 type Vec = [number, number, number];
 type SceneProps = {
-  selected: EmployeeId;
+  room: EmployeeId | 'overview';
   statuses: Record<EmployeeId, EmployeeStatus>;
   select: (id: EmployeeId) => void;
   reset: number;
   reducedMotion: boolean;
+  fallback: React.ReactNode;
 };
 
-function CameraControls({ reset }: { reset: number }) {
+function CameraControls({ reset, overview }: { reset: number; overview: boolean }) {
   const { camera, gl, size, invalidate } = useThree();
   const controls = useRef<OrbitControls>(null);
   useLayoutEffect(() => {
@@ -34,7 +35,7 @@ function CameraControls({ reset }: { reset: number }) {
   useLayoutEffect(() => {
     const orbit = controls.current;
     if (!orbit || !(camera instanceof OrthographicCamera)) return;
-    const fit = Math.min(size.width / 18, size.height / 14.4);
+    const fit = Math.min(size.width / (overview ? 18 : 10), size.height / (overview ? 14.4 : 8));
     camera.position.set(13, 12, 16);
     camera.zoom = fit;
     camera.updateProjectionMatrix();
@@ -43,7 +44,7 @@ function CameraControls({ reset }: { reset: number }) {
     orbit.maxZoom = fit * 2.4;
     orbit.update();
     invalidate();
-  }, [camera, invalidate, reset, size.height, size.width]);
+  }, [camera, invalidate, overview, reset, size.height, size.width]);
   return null;
 }
 
@@ -105,15 +106,45 @@ function Floor() {
   );
 }
 
-function Desk({ employee, selected, select }: { employee: Employee; selected: boolean; select: () => void }) {
-  const [x, z] = employee.desk;
+function Workroom({ employee }: { employee: Employee }) {
+  return <>
+    <Box at={[0, -.33, 0]} size={[7.8, .66, 6.4]} color="#4e4c65" />
+    <Box at={[0, -.06, 0]} size={[7.62, .13, 6.22]} color="#aaa5b7" />
+    <Box at={[0, .95, -3.09]} size={[7.62, 1.9, .16]} color={employee.color} />
+    <Box at={[-3.74, .7, -.45]} size={[.16, 1.4, 5.17]} color="#77778d" />
+    <Box at={[-.25, 1.2, -2.98]} size={[4.6, 1.23, .07]} color="#596581" />
+    <Box at={[-.25, 1.2, -2.93]} size={[4.33, .98, .04]} color="#a5cbd9" />
+    <Plant x={-3.14} z={-2.52} />
+    <group position={[2.12, 0, -.8]}>
+      <Box at={[0, .73, 0]} size={[1.5, .17, 1.2]} color="#be9f92" />
+      <Box at={[0, .32, 0]} size={[1.3, .65, .91]} color="#747389" />
+      {employee.id === 'materials' && [.04, .11, .18].map((height) => (
+        <Box key={height} at={[.06, .81 + height, .01]} size={[.67, .04, .76]} color={height === .18 ? employee.color : '#eee5dc'} />
+      ))}
+      {employee.id === 'research' && [-.34, .34].map((offset) => (
+        <Box key={offset} at={[offset, 1.27, -.3]} size={[.58, .88, .12]} color={offset < 0 ? '#44546e' : employee.color} />
+      ))}
+      {employee.id === 'compliance' && [-.35, 0, .35].map((offset) => (
+        <Box key={offset} at={[offset, 1.05, 0]} size={[.25, .47, .64]} color={offset === 0 ? employee.color : '#627796'} />
+      ))}
+      {employee.id === 'production' && <>
+        <Box at={[.05, 1.08, 0]} size={[.43, .54, .4]} color={employee.color} />
+        <Box at={[.05, 1.37, 0]} size={[.32, .14, .31]} color="#f1e9e5" />
+        <Box at={[-.48, .85, .14]} size={[.43, .07, .45]} color="#bcb0f1" />
+      </>}
+    </group>
+  </>;
+}
+
+function Desk({ employee, overview, select }: { employee: Employee; overview: boolean; select: () => void }) {
+  const [x, z] = overview ? employee.desk : [-.8, -.3];
   return (
     <group position={[x, 0, z]} onClick={(event) => {
       if (event.delta > 5) return;
       event.stopPropagation();
       select();
     }}>
-      <Box at={[0, .021, .42]} size={[3.03, .033, 2.85]} color={selected ? employee.color : '#8c8899'} />
+      <Box at={[0, .021, .42]} size={[3.03, .033, 2.85]} color={overview ? '#8c8899' : employee.color} />
       <Box at={[0, .83, 0]} size={[2.64, .16, 1.32]} color="#d6b097" />
       <Box at={[-1.11, .41, 0]} size={[.1, .82, 1.18]} color="#394057" />
       <Box at={[1.11, .41, 0]} size={[.1, .82, 1.18]} color="#394057" />
@@ -133,8 +164,8 @@ function Desk({ employee, selected, select }: { employee: Employee; selected: bo
   );
 }
 
-function Character({ employee, status, reducedMotion, select }: {
-  employee: Employee; status: EmployeeStatus; reducedMotion: boolean; select: () => void;
+function Character({ employee, status, overview, reducedMotion, select }: {
+  employee: Employee; status: EmployeeStatus; overview: boolean; reducedMotion: boolean; select: () => void;
 }) {
   const body = useRef<Group>(null);
   const leftArm = useRef<Group>(null);
@@ -142,7 +173,7 @@ function Character({ employee, status, reducedMotion, select }: {
   const leftLeg = useRef<Group>(null);
   const rightLeg = useRef<Group>(null);
   const { invalidate } = useThree();
-  const [x, z] = employee.desk;
+  const [x, z] = overview ? employee.desk : [-.8, -.3];
   const working = status === 'running' || status === 'review';
   const targetX = x + (working ? 0 : .98);
   const targetZ = z + (working ? 1.04 : 1.6);
@@ -207,29 +238,31 @@ function Character({ employee, status, reducedMotion, select }: {
         <Box at={[0, -.26, 0]} size={[.18, .52, .23]} color="#424261" />
         <Box at={[0, -.56, .055]} size={[.21, .12, .31]} color="#30334d" />
       </group>
-      {working && (
+      {(working || status === 'done' || status === 'failed') && (
         <mesh position={[0, 1.67, 0]}>
           <sphereGeometry args={[.08, 10, 8]} />
-          <meshBasicMaterial color={status === 'review' ? '#efc273' : '#9bffd5'} />
+          <meshBasicMaterial color={status === 'failed' ? '#ff858e' : status === 'review' ? '#efc273' : '#9bffd5'} />
         </mesh>
       )}
     </group>
   );
 }
 
-export default function OfficeScene({ selected, statuses, select, reset, reducedMotion }: SceneProps) {
+export default function OfficeScene({ room, statuses, select, reset, reducedMotion, fallback }: SceneProps) {
+  const active = employees.find((employee) => employee.id === room);
+  const overview = active === undefined;
   return (
     <Canvas orthographic frameloop="demand" dpr={[1, 1.5]} camera={{ near: .1, far: 100 }}
-      fallback={<div className="office-scene-message">이 브라우저에서는 아래 직원 목록으로 사무실을 이용할 수 있어요.</div>}>
+      fallback={fallback}>
       <color attach="background" args={['#1b2033']} />
       <hemisphereLight args={['#f2ecff', '#676477', 2.45]} />
       <directionalLight position={[3, 10, 5]} color="#ffebd1" intensity={2.4} />
-      <CameraControls reset={reset} />
-      <Floor />
-      {employees.map((employee) => (
-        <group key={employee.id}>
-          <Desk employee={employee} selected={selected === employee.id} select={() => select(employee.id)} />
-          <Character employee={employee} status={statuses[employee.id]} select={() => select(employee.id)} reducedMotion={reducedMotion} />
+      <CameraControls reset={reset} overview={overview} />
+      {active ? <Workroom employee={active} /> : <Floor />}
+      {(active ? [active] : employees).map((employee) => (
+        <group key={`${room}-${employee.id}`}>
+          <Desk employee={employee} overview={overview} select={() => select(employee.id)} />
+          <Character employee={employee} status={statuses[employee.id]} overview={overview} select={() => select(employee.id)} reducedMotion={reducedMotion} />
         </group>
       ))}
     </Canvas>

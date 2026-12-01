@@ -4,11 +4,12 @@
 
 ## 현재 작업 — 3D AI 오피스 #144 (Codex, 2026-12-01)
 
-- [이슈 #144](https://github.com/lgdl24/Cardnews-automation/issues/144) · [노션 작업](https://app.notion.com/p/4296bcfa1f8a819f8197c476b5118dbb). `feat/144-ai-office`, 시작점 `ef8236b`. 기존 앱 메뉴에서 `/office`를 열어요.
-- PDF·Glowif 즉시·새벽 세 가지 경로를 모의 데이터로 체험해요. 표현·근거 검토의 확인 또는 수정 요청 뒤에 결과가 갈리고, 최근 업무 12건은 현재 브라우저 탭에 남겨요. 실제 PDF와 Glowif는 기존 화면으로 연결해요. 오피스 데모의 업무는 실제 AI·제작·게시 요청을 보내지 않아요.
-- `web/src/screens/office/`에서 모의 업무와 3D 장면을 관리해요. Three.js·React Three Fiber는 3D 오피스에서만 불러와요. WebGL을 사용할 수 없으면 2D 사무실에서 직원 선택을 이어가요.
-- 기본 291개·웹 화면 38개 검사, 웹 빌드와 배포 전 점검을 확인했어요. Chromium에서 책상 선택, 카메라 회전·초기화, 390px 2D 자동 대체도 확인했어요.
-- 다음 단계에서 캐릭터·사무실 디자인과 실제 작업 상태 연동을 검토해요. Glowif의 실제 웹 검색 변경은 별도 [PR #143](https://github.com/lgdl24/Cardnews-automation/pull/143)에서 검토해요.
+- [이슈 #144](https://github.com/lgdl24/Cardnews-automation/issues/144) · [PR #145](https://github.com/lgdl24/Cardnews-automation/pull/145) · [노션 작업](https://app.notion.com/p/4296bcfa1f8a819f8197c476b5118dbb). `feat/144-ai-office`, 시작점 `ef8236b`. 기존 앱 메뉴에서 `/office`를 열어요.
+- 오피스는 3D 장면과 하단 바를 전체 화면으로 보여줘요. 바에서 전체 사무실·자료·후기 조사·표현 검토·카드 제작 공간을 바꾸고, 캐릭터나 책상을 누르면 해당 업무 모달을 열어요. WebGL을 사용할 수 없으면 2D 사무실에서 같은 모달을 열어요.
+- 자료 담당의 실제 PDF 업로드는 기존 `/api/studio/extract`를 쓰고 추출 값을 새 제작 폼에 넘겨요. 후기 조사의 실제 검색 버튼은 [PR #143](https://github.com/lgdl24/Cardnews-automation/pull/143)의 API가 응답할 때 제공돼요.
+- 표현·근거 확인, 수정 요청과 카드 5장 결과는 모의 업무로 체험해요. 결과에 다음 PDF·Glowif 업무로 이동하는 버튼이 있고, 최근 모의 업무 12건은 현재 브라우저 탭에 남겨요.
+- 기본 291개·웹 화면 39개 검사, 웹 빌드와 배포 전 점검을 확인했어요. Chromium에서 전체 화면 3D 공간 전환, 캐릭터 클릭과 모달, 모바일 2D 경로를 확인했어요. 실제 PDF·검색 요청은 모의 API 응답으로 검증했어요.
+- 다음 단계에서 캐릭터와 공간 디자인 및 실제 표현 검토·카드 제작 상태 연동을 검토해요.
 
 ## 최근 변경 (최신이 위, 최근 10개)
 
@@ -16,7 +17,7 @@
 
 | 날짜 | 도구 | 이슈·브랜치 | 바뀐 점 |
 |---|---|---|---|
-| 2026-12-01 | Codex | #144 · `feat/144-ai-office` | `/office`에서 직원 네 명이 PDF·Glowif 모의 업무를 처리해요. 표현·근거 검토, 활동과 결과를 보고 실제 작업실로 이동할 수 있어요. |
+| 2026-12-01 | Codex | #144 · [PR #145](https://github.com/lgdl24/Cardnews-automation/pull/145) | `/office`에서 하단 바로 3D 업무 공간을 이동해요. 캐릭터 모달에서 실제 PDF 추출·Glowif 검색을 연결하고 검토와 결과를 체험해요. |
 | 2026-11-24 | Claude | #138 · `fix/138-ig-media-group` | **KT 인스타 게시 이미지 403**: `ig-fixed-media.js`가 `fs.copyFile`로 JPEG를 공개 폴더(`ig-media`, cardnews-media)에 복사하면 제품 폴더 그룹(cardnews-data)이 따라와 웹 게이트웨이가 못 읽음 → "고정 공개 주소에서 게시 이미지를 읽지 못했어요". 새 파일로 쓰고 `inheritGroup`으로 폴더 그룹을 따르게 함 |
 | 2026-11-24 | Claude | #136 · `fix/136-export-publish-perms` | **KT 내보내기·인스타 게시**: ① 웹 데이터 `project.schema.json`의 template이 기본 템플릿만 받아 브랜드 무드 `question`(#114) 카드가 있으면 "스키마 검사 실패" → 디자인 묶음 전용 템플릿 허용·이름표 추가, `templates.json`과 어긋나면 테스트 실패. ② Node `copyFileSync`·`cpSync`·`renameSync`가 임시 폴더(cardnews-web) 그룹을 가져와 제품 폴더 그룹 상속(cardnews-data)이 무시 → 게시 서비스가 `cards.json`을 못 읽어 "카드 데이터가 없어요". `common.inheritGroup`으로 작업 반영·AI 카드·AI 배경·Glowif 뒤 폴더 그룹으로 맞춤. 서버 기존 파일은 `chgrp -R cardnews-data`로 바로잡음 |
 | 2026-11-24 | Claude | #134 · `fix/134-render-cutout` | **최종 카드 제품 사진 누끼**: 누끼를 AI 배경 요청에만 써서 흰 배경 사진이 카드에 흰 사각형째로 얹혔음. `render.js`가 투명하지 않은 제품 사진의 누끼를 `output/cutout/<파일>_png.png`로 만들어 카드에 씀(원본보다 새로우면 재사용, 이미 투명하면 원본). 원본 `images/`는 그대로 |
