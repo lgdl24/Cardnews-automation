@@ -136,6 +136,18 @@ function Lounge() {
   );
 }
 
+function WallPrint({ x, z, color, leaf }: { x: number; z: number; color: string; leaf: string }) {
+  return (
+    <group position={[x, 1.04, z]} rotation={[0, Math.PI / 2, 0]}>
+      <Box at={[0, 0, 0]} size={[.77, .88, .065]} color="#ae8f7c" bevel={.026} />
+      <Box at={[0, 0, .037]} size={[.69, .80, .022]} color="#f6eadb" bevel={.011} />
+      <Oval at={[-.06, .064, .055]} scale={[.205, .229, .013]} color={color} />
+      <Oval at={[.102, -.075, .067]} scale={[.086, .199, .013]} angle={[0, 0, -.59]} color={leaf} />
+      <Oval at={[-.13, -.128, .069]} scale={[.065, .137, .013]} angle={[0, 0, .55]} color="#ddc5ae" />
+    </group>
+  );
+}
+
 export function StudioBuild({ overview }: { overview: boolean }) {
   const width = overview ? 13.7 : 7.65;
   const depth = overview ? 10.55 : 6.2;
@@ -151,6 +163,9 @@ export function StudioBuild({ overview }: { overview: boolean }) {
     <Box at={[0, 1.23, -half]} size={[width + .04, 2.45, .22]} color="#ecdfd2" bevel={.058} />
     <Box at={[-width / 2, .87, -.82]} size={[.19, 1.73, depth - 1.8]} color="#e5d6e9" bevel={.056} />
     <Box at={[0, .105, -half + .145]} size={[width, .21, .08]} color="#bfa994" />
+    <Box at={[-width / 2 + .10, .105, -.82]} size={[.075, .21, depth - 1.8]} color="#bea8bc" />
+    <WallPrint x={-width / 2 + .113} z={overview ? -2.9 : -1.77} color="#d6b3b9" leaf="#899d80" />
+    <WallPrint x={-width / 2 + .113} z={overview ? -1.72 : -.74} color="#c5bbd7" leaf="#b88777" />
     {(overview ? [-4.28, 0, 4.28] : [0]).map((x) => (
       <Window key={x} x={x} y={1.46} z={-half + .15} width={overview ? 3.38 : 4.25} />
     ))}

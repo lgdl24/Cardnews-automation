@@ -6,6 +6,7 @@
 
 - [이슈 #146](https://github.com/lgdl24/Cardnews-automation/issues/146) · [PR #147](https://github.com/lgdl24/Cardnews-automation/pull/147) · [노션 작업](https://app.notion.com/p/4296bcfa1f8a81b1b193d791cdb5ebf0). `feat/146-office-design`은 오피스 [PR #145](https://github.com/lgdl24/Cardnews-automation/pull/145)의 `49af93e` 위에서 검토해요.
 - 큰 얼굴과 짧은 팔다리, 곡면 옷과 네 헤어스타일을 가진 3D 직원으로 바꿨어요. 캐릭터는 `OfficeCharacter.tsx`, 러그와 스캐너·후기 보드·검토 문서·제품 촬영대는 `OfficeFurnishings.tsx`에서 관리해요.
+- 밝은 데스크톱과 어두운 모바일에서 창빛과 작은 입자 질감이 보이도록 배경을 다듬었어요. 사무실 벽에는 액자와 걸레받이를 추가했어요.
 - 오피스에서 실제 제품과 Glowif 초안을 선택하면 모달 안에서 기존 `StudioProductPage`를 사용해요. 구성안·문구·카드 근거, 수정 요청·최종 승인, GPT 디자인, 승인된 결과의 내보내기와 게시 점검이 같은 화면과 API를 사용해요. PDF 추출과 새 제작 양식 연결은 자료 담당 모달에서 계속 사용해요.
 - 기본 291개·웹 화면 41개 검사와 웹 빌드·배포 전 점검 통과예요. 실제 3D에서 캐릭터 클릭을 확인했고, 시험용 제품으로 기존 API가 카드 근거·승인된 카드 데이터를 모달에 표시하는지 확인했어요. 최종 승인 요청과 게시 확인 취소는 모의 API로 검증했어요.
 - 디자인용 로컬 미리보기는 `http://127.0.0.1:5200/office`예요. 시험용 작업실에 저장소의 가상 제품 2개를 복사해 표현 검토와 카드 제작을 열어볼 수 있어요. 실제 후기 검색은 [PR #143](https://github.com/lgdl24/Cardnews-automation/pull/143)의 API를 사용해요.
@@ -25,7 +26,7 @@
 
 | 날짜 | 도구 | 이슈·브랜치 | 바뀐 점 |
 |---|---|---|---|
-| 2026-12-01 | Codex | #146 · [PR #147](https://github.com/lgdl24/Cardnews-automation/pull/147) | 둥근 3D 캐릭터와 업무별 공간을 적용했어요. 실제 제품을 열면 오피스 모달 안에서 기존 검토·제작 화면과 작업 단계를 사용해요. |
+| 2026-12-01 | Codex | #146 · [PR #147](https://github.com/lgdl24/Cardnews-automation/pull/147) | 둥근 3D 캐릭터, 창빛 배경과 업무별 공간을 적용했어요. 실제 제품을 열면 오피스 모달 안에서 기존 검토·제작 화면과 작업 단계를 사용해요. |
 | 2026-12-01 | Codex | #144 · [PR #145](https://github.com/lgdl24/Cardnews-automation/pull/145) | `/office`에서 하단 바로 3D 업무 공간을 이동해요. 캐릭터 모달에서 실제 PDF 추출·Glowif 검색을 연결하고 검토와 결과를 체험해요. |
 | 2026-11-24 | Claude | #138 · `fix/138-ig-media-group` | **KT 인스타 게시 이미지 403**: `ig-fixed-media.js`가 `fs.copyFile`로 JPEG를 공개 폴더(`ig-media`, cardnews-media)에 복사하면 제품 폴더 그룹(cardnews-data)이 따라와 웹 게이트웨이가 못 읽음 → "고정 공개 주소에서 게시 이미지를 읽지 못했어요". 새 파일로 쓰고 `inheritGroup`으로 폴더 그룹을 따르게 함 |
 | 2026-11-24 | Claude | #136 · `fix/136-export-publish-perms` | **KT 내보내기·인스타 게시**: ① 웹 데이터 `project.schema.json`의 template이 기본 템플릿만 받아 브랜드 무드 `question`(#114) 카드가 있으면 "스키마 검사 실패" → 디자인 묶음 전용 템플릿 허용·이름표 추가, `templates.json`과 어긋나면 테스트 실패. ② Node `copyFileSync`·`cpSync`·`renameSync`가 임시 폴더(cardnews-web) 그룹을 가져와 제품 폴더 그룹 상속(cardnews-data)이 무시 → 게시 서비스가 `cards.json`을 못 읽어 "카드 데이터가 없어요". `common.inheritGroup`으로 작업 반영·AI 카드·AI 배경·Glowif 뒤 폴더 그룹으로 맞춤. 서버 기존 파일은 `chgrp -R cardnews-data`로 바로잡음 |

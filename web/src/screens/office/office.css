@@ -2,15 +2,40 @@
   --office-paper: #fffaf4; --office-ink: #31283a; --office-muted: #5e5065;
   --office-line: #dcd1dc; --office-accent: #65477d; --office-accent-soft: #ede3f2;
   --office-surface: #f6eef8; --office-dock: rgb(255 250 245 / 91%); --office-input: #a18ba4;
-  position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto;
-  background: radial-gradient(ellipse at 21% 4%, #fff6eb, #f5ebe5 48%, #e7dce9 100%);
+  --office-window-light: rgb(255 248 225 / 73%); --office-grain-opacity: .28;
+  position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; isolation: isolate; overflow: hidden;
+  background:
+    radial-gradient(ellipse at 53% 41%, rgb(255 251 243 / 72%), transparent 58%),
+    radial-gradient(ellipse at 94% 96%, #dcd1e7, transparent 58%),
+    linear-gradient(137deg, #dcd3ca, #f5e7dc 53%, #e9d9e1);
   color: var(--office-ink);
 }
 :root[data-theme="dark"] .office-page {
   --office-paper: #27222e; --office-ink: #f6eff9; --office-muted: #d4c7da;
   --office-line: #54475e; --office-accent: #d7bbed; --office-accent-soft: #42324e;
   --office-surface: #342b3b; --office-dock: rgb(43 36 51 / 94%); --office-input: #9988a3;
-  background: radial-gradient(ellipse at 18% 0%, #5e5161, #342c3f 52%, #241d30);
+  --office-window-light: rgb(224 201 239 / 18%); --office-grain-opacity: .36;
+  background:
+    radial-gradient(ellipse at 49% 37%, rgb(139 111 157 / 30%), transparent 57%),
+    radial-gradient(ellipse at 96% 3%, #5b4765, transparent 55%),
+    linear-gradient(137deg, #42364b, #322737 58%, #241d30);
+}
+.office-page::before, .office-page::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+}
+.office-page::before {
+  top: -28%; left: -9%; width: min(102vw, 1530px); height: 115%;
+  background: linear-gradient(90deg,
+    transparent 0 4%, var(--office-window-light) 4% 28%,
+    transparent 28% 30%, var(--office-window-light) 30% 51%,
+    transparent 51% 53%, var(--office-window-light) 53% 75%, transparent 75%);
+  mask-image: linear-gradient(180deg,
+    #000 0 41%, rgb(0 0 0 / 22%) 43% 44%, #000 47% 51%, transparent 91%);
+  transform: rotate(-23deg) skewX(-12deg); filter: blur(8px);
+}
+.office-page::after {
+  inset: 0; background: url("./office-grain.png") repeat; background-size: 144px;
+  opacity: var(--office-grain-opacity); mix-blend-mode: soft-light;
 }
 .office-scene { position: relative; min-height: 0; isolation: isolate; overflow: hidden; }
 .office-scene canvas { display: block; }
