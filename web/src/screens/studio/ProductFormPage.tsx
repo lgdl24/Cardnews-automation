@@ -8,21 +8,17 @@ import { ErrorState, Loading } from '../../components/StateView';
 import { Icon } from '../../components/Icon';
 import { formatDateTime } from '../../data/format';
 import { StudioOff } from './StudioCommon';
-import './studio.css';
-
 import { productInputBody, type ProductImage as ImageRow, type ProductValues as Values } from '../../studio/product-input';
+import './studio.css';
 
 interface Draft { productId: string; values: Values; saved_at: string }
 
 export function ProductFormPage() {
   const { status } = useStudioStatus();
   const { id } = useParams();
-  const [params] = useSearchParams();
-  const navigate = useNavigate();
   if (status === undefined) return <div className="page"><Loading /></div>;
   if (status === null) return <StudioOff />;
-  return <ProductForm key={id ?? 'new'} form={status.form} editId={id} target={params.get('field')}
-    onSaved={(product) => navigate(`/studio/${product.id}`)} />;
+  return <ProductForm key={id ?? 'new'} form={status.form} editId={id} />;
 }
 
 const draftKey = (editId?: string) => `cardnews-draft:${editId ?? 'new'}`;
@@ -31,15 +27,8 @@ function readDraft(key: string): Draft | null {
 }
 const filled = (v: string | undefined) => Boolean(v && v.trim());
 
-export function ProductForm({ form, editId, target, initial, embedded, onSaved, onPending }: {
-  form: FormDef;
-  editId?: string;
-  target?: string | null;
-  initial?: { id: string; values: Values; images: ImageRow[] };
-  embedded?: boolean;
-  onSaved: (product: ProductDetail) => void;
-  onPending?: (pending: 'clean' | 'dirty' | 'saving') => void;
-}) {
+function ProductForm({ form, editId }: { form: FormDef; editId?: string }) {
+  const navigate = useNavigate();
   const fields = useMemo(() => form.groups.flatMap((g) => g.fields), [form]);
   const imageField = fields.find((f) => f.type === 'images');
   // 기본값: 필수 선택 칸은 첫 값, 양식에 default가 있으면(카드 수 5) 미리 채움
@@ -47,13 +36,9 @@ export function ProductForm({ form, editId, target, initial, embedded, onSaved, 
     ...fields.filter((f) => f.type === 'choice' && f.required && f.options?.length).map((f) => [f.key, f.options![0]!]),
     ...fields.filter((f) => f.default !== undefined).map((f) => [f.key, String(f.default)]),
   ]), [fields]);
-  const [productId, setProductId] = useState(editId ?? initial?.id ?? '');
-  const [values, setValues] = useState<Values>(() => ({
-    ...defaults, ...Object.fromEntries(fields
-      .filter((field) => typeof initial?.values[field.key] === 'string' && field.type !== 'images')
-      .map((field) => [field.key, initial?.values[field.key] ?? ''])),
-  }));
-  const [images, setImages] = useState<ImageRow[]>(initial?.images ?? []);
+  const [productId, setProductId] = useState(editId ?? '');
+  const [values, setValues] = useState<Values>(defaults);
+  const [images, setImages] = useState<ImageRow[]>([]);
   const [loading, setLoading] = useState(Boolean(editId));
   const [loadError, setLoadError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
@@ -61,9 +46,11 @@ export function ProductForm({ form, editId, target, initial, embedded, onSaved, 
   const [problems, setProblems] = useState<{ id: string; text: string }[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [draft, setDraft] = useState<Draft | null>(() => embedded ? null : readDraft(draftKey(editId)));
+  const [draft, setDraft] = useState<Draft | null>(() => readDraft(draftKey(editId)));
   const summaryRef = useRef<HTMLDivElement>(null);
   // 실패·입력 확인 화면에서 「이 칸 고치기」로 왔을 때(?field=제품명): 그 칸을 펼쳐 보여주고 커서를 둠 (#125)
+  const [params] = useSearchParams();
+  const target = params.get('field');
   useEffect(() => {
     if (loading || !target) return;
     const raf = requestAnimationFrame(() => {
@@ -89,16 +76,14 @@ export function ProductForm({ form, editId, target, initial, embedded, onSaved, 
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, saving]);
 
-  useEffect(() => { onPending?.(saving ? 'saving' : dirty ? 'dirty' : 'clean'); }, [dirty, saving, onPending]);
-
   // 글 입력 임시 저장 (이 브라우저에만, 이미지 제외): 고친 뒤 0.6초 쉬면 저장
   useEffect(() => {
-    if (!dirty || embedded) return;
+    if (!dirty) return;
     const t = setTimeout(() => {
       try { localStorage.setItem(draftKey(editId), JSON.stringify({ productId, values, saved_at: new Date().toISOString() } satisfies Draft)); } catch { /* 저장소를 못 쓰면 건너뜀 */ }
     }, 600);
     return () => clearTimeout(t);
-  }, [dirty, productId, values, editId, embedded]);
+  }, [dirty, productId, values, editId]);
 
   // 입력 고치기: 기존 값 불러오기
   useEffect(() => {
@@ -162,7 +147,6 @@ export function ProductForm({ form, editId, target, initial, embedded, onSaved, 
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (saving) return;
     setError(null);
     setSubmitted(true);
     const found = collectProblems(e.currentTarget);
@@ -172,13 +156,13 @@ export function ProductForm({ form, editId, target, initial, embedded, onSaved, 
       return;
     }
     setSaving(true);
-    const body = { ...productInputBody(form, productId, values, images), ...(embedded ? { office_preview: true } : {}) };
+    const body = productInputBody(form, productId, values, images);
     try {
       const d = editId
         ? await studioFetch<ProductDetail>(`/products/${editId}/input`, { method: 'PUT', body })
         : await studioFetch<ProductDetail>('/products', { method: 'POST', body });
-      if (!embedded) { try { localStorage.removeItem(draftKey(editId)); } catch { /* 무시 */ } }
-      onSaved(d);
+      try { localStorage.removeItem(draftKey(editId)); } catch { /* 무시 */ }
+      navigate(`/studio/${d.id}`);
     } catch (err) {
       setError((err as Error).message);
       setSaving(false);
@@ -232,12 +216,10 @@ export function ProductForm({ form, editId, target, initial, embedded, onSaved, 
   };
 
   return (
-    <div className={embedded ? 'studio-detail office-product-form' : 'page page-narrow'}>
-      {!embedded && <Link to={editId ? `/studio/${editId}` : '/studio'} className="back-link"><Icon name="back" size={16} /> {editId ? '제작으로 돌아가기' : '작업실'}</Link>}
+    <div className="page page-narrow">
+      <Link to={editId ? `/studio/${editId}` : '/studio'} className="back-link"><Icon name="back" size={16} /> {editId ? '제작으로 돌아가기' : '작업실'}</Link>
       <h1 className="page-title">{editId ? '입력 고치기' : '새 제작'}</h1>
-      <p className="page-desc">{initial && embedded
-        ? 'PDF에서 채운 내용을 확인하고 비어 있는 필수 정보를 보완해 주세요. 저장하면 구성안 확인과 카드 제작을 시작해요.'
-        : '자료(PDF·이미지·글)나 공식몰 주소와 제품 사진만 넣으면 나머지 칸은 자동으로 채워요. 제품 정보는 카드 문구의 원문이 되고, 원문에 없는 효능·수치는 카드에 쓰지 않아요. 저장만으로 생성 작업이 시작되지는 않아요.'}</p>
+      <p className="page-desc">자료(PDF·이미지·글)나 공식몰 주소와 제품 사진만 넣으면 나머지 칸은 자동으로 채워요. 제품 정보는 카드 문구의 원문이 되고, 원문에 없는 효능·수치는 카드에 쓰지 않아요. 저장만으로 생성 작업이 시작되지는 않아요.</p>
 
       {draft && (
         <div className="notice notice-info draft-banner" role="status">
@@ -292,7 +274,7 @@ export function ProductForm({ form, editId, target, initial, embedded, onSaved, 
                 <span className="field-error" aria-hidden="true"><Icon name="alert" size={14} /> 영문 소문자·숫자·하이픈으로 입력해 주세요</span>
                 <span className="field-guide">영문 소문자·숫자·하이픈. 같은 제품을 다시 찾는 고유 이름이에요. 저장한 뒤에는 바꿀 수 없어요.</span>
               </label>
-              {!editId && !initial && <MaterialsFill fields={fields} onFill={(v) => { setValues((prev) => ({ ...prev, ...v })); setDirty(true); }} onAddImages={(files) => addFiles(files)} />}
+              {!editId && <MaterialsFill fields={fields} onFill={(v) => { setValues((prev) => ({ ...prev, ...v })); setDirty(true); }} onAddImages={(files) => addFiles(files)} />}
               {sourceFields.map(renderField)}
             </fieldset>
 
@@ -338,9 +320,9 @@ export function ProductForm({ form, editId, target, initial, embedded, onSaved, 
 
 // 자료로 채우기: 제품 소개 PDF·이미지·글을 올리면 내 컴퓨터의 Claude Code가 읽고 '제품 정보' 칸 초안을 채움.
 // 저장은 하지 않음 — 채워진 내용을 사람이 원문과 대조해 고친 뒤 저장해야 원문(input.md)이 됨
-export function MaterialsFill({ fields, onFill, onAddImages, onReadingChange, readingElsewhere = false, pdfOnly = false, startLabel }: {
-  fields: FormField[]; onFill: (v: Values, info: { files: File[]; result: ExtractResult }) => void | Promise<void>; onAddImages?: (files: FileList) => void;
-  onReadingChange?: (reading: boolean) => void; readingElsewhere?: boolean; pdfOnly?: boolean; startLabel?: string;
+export function MaterialsFill({ fields, onFill, onAddImages, onReadingChange, readingElsewhere = false, pdfOnly = false }: {
+  fields: FormField[]; onFill: (v: Values) => void; onAddImages?: (files: FileList) => void;
+  onReadingChange?: (reading: boolean) => void; readingElsewhere?: boolean; pdfOnly?: boolean;
 }) {
   const titleId = useId();
   const [files, setFiles] = useState<FileList | null>(null);
@@ -380,7 +362,7 @@ export function MaterialsFill({ fields, onFill, onAddImages, onReadingChange, re
         const text = Array.isArray(x) ? x.join('\n') : (x ?? '');
         if (text) v[f.key] = text;
       }
-      await onFill(v, { files: [...files], result: r });
+      onFill(v);
       setResult(r);
     } catch (err) {
       setError((err as Error).message);
@@ -412,7 +394,7 @@ export function MaterialsFill({ fields, onFill, onAddImages, onReadingChange, re
       </label>
       <div className="action-bar" style={{ marginTop: 0 }}>
         <button type="button" className="btn btn-primary" disabled={busy || readingElsewhere || !files?.length} onClick={run}>
-          {busy ? <><span className="spinner spinner-sm" aria-hidden="true" /> 자료 읽는 중 · {sec}초</> : startLabel ?? (pdfOnly ? 'Claude에게 PDF 읽어 달라고 하기' : '자료로 칸 채우기')}
+          {busy ? <><span className="spinner spinner-sm" aria-hidden="true" /> 자료 읽는 중 · {sec}초</> : pdfOnly ? 'Claude에게 PDF 읽어 달라고 하기' : '자료로 칸 채우기'}
         </button>
         {(busy || readingElsewhere) && <span className="muted" role="status">Claude Code가 읽고 있어요. 보통 1~3분 걸려요.</span>}
       </div>

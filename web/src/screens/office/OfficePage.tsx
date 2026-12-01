@@ -1,18 +1,18 @@
-import { Component, lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../../components/Icon';
-import { studioFetch, usePolling, useStudioStatus, type ProductDetail } from '../../studio/api';
-import { OfficeWorkDialog } from './OfficeWorkDialog';
-import type { OfficePdfDraft } from './office-pdf';
-import {
-  advanceRun, decideRun, employees, employeeStatus, employeeStatusLabel, readRuns, saveRuns, startRun,
-  type EmployeeId, type EmployeeStatus, type GlowifSearch, type OfficeRun, type OfficeSource, type OfficeTrigger,
-} from './office-model';
+import { studioFetch, usePolling, useStudioStatus, type ProductSummary } from '../../studio/api';
+import { OfficeWorkDialog, type OfficeTask } from './OfficeWorkDialog';
+import { OfficeResultsDialog, isOfficeResult } from './OfficeResultsDialog';
+import { createOfficePdf } from './office-pdf';
+import { employees, employeeStatusLabel, type EmployeeId, type EmployeeStatus, type GlowifSearch } from './office-model';
 import './office.css';
 
 const OfficeScene = lazy(() => import('./OfficeScene'));
 type Room = EmployeeId | 'overview';
-const busy = (run: OfficeRun | undefined) => run?.status === 'running' || run?.status === 'review';
+const pdfSteps = ['materials', 'compliance', 'production'] as const;
+const working = (item: ProductSummary) => item.running || item.queued || item.ai_busy;
+const stageOwner = (item: ProductSummary) => item.stage === 'input' ? 'compliance' : 'production';
 
 class SceneBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -21,43 +21,60 @@ class SceneBoundary extends Component<{ children: ReactNode; fallback: ReactNode
 }
 
 export function OfficePage() {
-  const [runs, setRuns] = useState(readRuns);
   const [room, setRoom] = useState<Room>('overview');
-  const [desk, setDesk] = useState<{ id: EmployeeId; product?: string } | null>(null);
+  const [desk, setDesk] = useState<EmployeeId | null>(null);
+  const [showResults, setShowResults] = useState(false);
   const [flat, setFlat] = useState(false);
   const [reset, setReset] = useState(0);
-  const [pdfDraft, setPdfDraft] = useState<OfficePdfDraft | null>(null);
-  const [pdfProduct, setPdfProduct] = useState<string | null>(null);
-  const [pdfReading, setPdfReading] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [latest, setLatest] = useState<string | null>(null);
+  const [pdfError, setPdfError] = useState('');
+  const [searchError, setSearchError] = useState('');
   const [startingSearch, setStartingSearch] = useState(false);
+  const uploadingRef = useRef(false);
   const { status: studio } = useStudioStatus();
   const connected = Boolean(studio);
+  const list = usePolling(
+    () => connected ? studioFetch<{ products: ProductSummary[] }>('/products') : Promise.resolve(null),
+    [connected], (value) => !connected ? null : value?.products.some(working) ? 1800 : 6500,
+  );
   const search = usePolling<GlowifSearch | null>(
     () => connected ? studioFetch<GlowifSearch>('/glowif/research') : Promise.resolve(null),
     [connected], (value) => value?.status === 'running' ? 2000 : value ? 12000 : null,
   );
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const { data: pdfWork } = usePolling(
-    () => pdfProduct ? studioFetch<ProductDetail>(`/products/${encodeURIComponent(pdfProduct)}`) : Promise.resolve(null),
-    [pdfProduct], (product) => product?.actions.running || product?.actions.ai_busy ? 2200 : null,
-  );
-  const current = runs[0];
-  const activeEmployee = employees.find((employee) => employee.id === desk?.id);
+  const products = list.data?.products ?? [];
+  const results = products.filter(isOfficeResult);
+  const hit = products.find((item) => item.id === latest);
+  const activeEmployee = employees.find((employee) => employee.id === desk);
   const displayed = room === 'overview' ? employees : employees.filter((employee) => employee.id === room);
-  const researchDemo = employeeStatus(runs.find((run) => run.source === 'glowif'), 'research');
-  const statuses: Record<EmployeeId, EmployeeStatus> = {
-    materials: pdfReading ? 'running' : (pdfDraft || pdfProduct) ? 'done'
-      : employeeStatus(runs.find((run) => run.source === 'pdf'), 'materials'),
-    research: startingSearch || search.data?.status === 'running' ? 'running'
-      : researchDemo !== 'idle' ? researchDemo
-        : search.data?.status === 'created' ? 'done' : search.data?.status === 'failed' ? 'failed' : 'idle',
-    compliance: pdfWork?.office_preview?.notice && pdfWork.stage === 'plan' ? 'review' : employeeStatus(current, 'compliance'),
-    production: pdfWork?.job?.status === 'queued' ? 'queued'
-      : pdfWork?.actions.running || pdfWork?.actions.ai_busy ? 'running'
-        : pdfWork?.office_preview?.notice || pdfWork?.job?.ok === false ? 'failed'
-          : pdfWork?.pngs.length ? 'done' : employeeStatus(current, 'production'),
-  };
+
+  const tasks: Record<EmployeeId, OfficeTask[]> = { materials: [], research: [], compliance: [], production: [] };
+  if (uploading) tasks.materials.push({ id: 'upload', title: uploading, message: 'PDF에서 제품 설명과 사진을 읽고 있어요.', state: 'running' });
+  if (startingSearch || search.data?.status === 'running') {
+    tasks.research.push({ id: 'search', title: 'Glowif 공개 후기', message: '후기를 읽고 반복되는 사용 불편을 찾고 있어요.', state: 'running' });
+  }
+  for (const item of products.filter(working)) {
+    const owner = stageOwner(item);
+    const message = item.queued ? '작업 차례를 기다리고 있어요.'
+      : owner === 'compliance' ? item.office_preview ? '자료 담당에게 받은 PDF의 근거와 구성안을 확인하고 있어요.' : '입력 근거와 구성안을 확인하고 있어요.'
+        : item.ai_busy ? '카드 디자인을 완성하고 있어요.' : '검토한 구성안을 받아 문구와 카드 이미지를 만들고 있어요.';
+    tasks[owner].push({ id: item.id, title: item.name, message, state: item.queued ? 'queued' : 'running' });
+  }
+  const statuses = Object.fromEntries(employees.map(({ id }) => [
+    id, tasks[id].find((task) => task.state === 'running')?.state ?? tasks[id][0]?.state ?? 'idle',
+  ])) as Record<EmployeeId, EmployeeStatus>;
+
+  const pdfActive = hit && working(hit) ? stageOwner(hit) : null;
+  const xfer = uploading ? 'materials' : pdfActive;
+  const complete = Boolean(hit && isOfficeResult(hit));
+  const activeIndex = xfer ? pdfSteps.indexOf(xfer) : complete ? pdfSteps.length : -1;
+  const anyTask = employees.find(({ id }) => tasks[id].length > 0);
+  const speaker = employees.find(({ id }) => id === xfer) ?? anyTask;
+  const task = speaker && (tasks[speaker.id].find(({ id }) => id === latest) ?? tasks[speaker.id][0]);
+  const notice = pdfError || (hit && !working(hit) ? hit.office_preview?.notice || (hit.last_job?.ok === false ? '카드 제작을 완료하지 못했어요.' : '') : '') || searchError;
+  const banner = notice || task?.message || (complete ? '카드 이미지를 결과물에 보냈어요.' : '');
+  const speakerName = notice ? '오피스' : speaker?.name ?? '카드 제작';
 
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)');
@@ -65,52 +82,46 @@ export function OfficePage() {
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
-  useEffect(() => { saveRuns(runs); }, [runs]);
-  const dueAt = current?.dueAt;
-  useEffect(() => {
-    if (dueAt == null) return;
-    const timer = window.setTimeout(() => {
-      const now = Math.max(dueAt, Date.now());
-      setRuns(([first, ...older]) => first ? [advanceRun(first, now), ...older] : []);
-    }, Math.max(dueAt - Date.now(), 0));
-    return () => window.clearTimeout(timer);
-  }, [dueAt]);
 
   function chooseRoom(next: Room) {
     setRoom(next);
     setReset((previous) => previous + 1);
   }
 
-  function openDesk(id: EmployeeId, product?: string) {
-    chooseRoom(id);
-    setDesk({ id, product });
-  }
-
-  function registeredPdf(id: string, move: boolean) {
-    setPdfProduct(id);
-    setPdfDraft(null);
-    if (move) openDesk('production', id);
-  }
-
-  function launch(instruction: string, source: OfficeSource, trigger: OfficeTrigger, flagged: boolean) {
-    if (busy(current)) return;
-    const next = startRun(instruction, source, trigger, flagged, Date.now());
-    setRuns((previous) => [next, ...previous].slice(0, 12));
-  }
-
-  function decide(accept: boolean) {
-    if (!current || current.status !== 'review') return;
-    const now = Date.now();
-    setRuns(([first, ...older]) => first ? [decideRun(first, accept, now), ...older] : []);
-    if (accept) openDesk('production');
+  async function upload(file: File) {
+    if (!studio || uploadingRef.current) return;
+    setDesk(null);
+    chooseRoom('overview');
+    setPdfError('');
+    if (!/\.pdf$/i.test(file.name) || !file.size || file.size > 20 * 1024 * 1024) {
+      setPdfError('20MB 이하의 PDF 한 개를 골라 주세요.');
+      return;
+    }
+    uploadingRef.current = true;
+    setLatest(null);
+    setUploading(file.name);
+    try {
+      const product = await createOfficePdf(file, studio.form);
+      setLatest(product.id);
+      list.setData((previous) => ({ products: [product, ...(previous?.products ?? []).filter(({ id }) => id !== product.id)] }));
+      list.refresh();
+    } catch (error) {
+      setPdfError(error instanceof Error ? error.message : 'PDF 제작을 시작하지 못했어요.');
+    } finally {
+      uploadingRef.current = false;
+      setUploading(null);
+    }
   }
 
   async function startLiveSearch() {
     if (!search.data || search.data.status === 'running' || startingSearch) return;
+    setDesk(null);
+    chooseRoom('overview');
     setStartingSearch(true);
-    setSearchError(null);
+    setSearchError('');
     try {
       search.setData(await studioFetch<GlowifSearch>('/glowif/research', { method: 'POST', body: {} }));
+      list.refresh();
     } catch (error) {
       setSearchError(error instanceof Error ? error.message : '후기 검색을 시작하지 못했어요.');
     } finally {
@@ -122,7 +133,7 @@ export function OfficePage() {
   const planView = (
     <div className="office-plan" aria-label="2D 사무실">
       {displayed.map((item) => (
-        <button type="button" key={item.id} onClick={() => setDesk({ id: item.id })}
+        <button type="button" key={item.id} onClick={() => setDesk(item.id)}
           style={{ '--employee-color': item.color } as CSSProperties}>
           <Icon name={item.icon} size={31} />
           <strong>{item.name}</strong>
@@ -135,16 +146,39 @@ export function OfficePage() {
   return (
     <main className="office-page" aria-label="AI 오피스">
       <h1 className="office-sr-only">AI 오피스</h1>
+      <div className="office-topbar">
+        <div className="office-live-progress" aria-live="polite" aria-atomic="true">
+          {banner && (
+            <div className="office-speech" data-working={Boolean(task)} data-error={Boolean(notice)}>
+              <span className="office-speech-dot" />
+              <div><strong>{speakerName}</strong><p>{banner}</p></div>
+            </div>
+          )}
+          {activeIndex >= 0 && (
+            <ol className="office-handoff" aria-label="PDF 제작 진행">
+              {pdfSteps.map((id, index) => (
+                <li key={id} aria-current={activeIndex === index ? 'step' : undefined} data-complete={activeIndex > index}>
+                  {activeIndex > index && <Icon name="check" size={12} />}
+                  {employees.find((employee) => employee.id === id)?.name}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+        <button type="button" className="office-results-button btn" onClick={() => { setShowResults(true); list.refresh(); }}>
+          <Icon name="layers" size={17} /> 결과물{results.length > 0 && <span aria-hidden="true">{results.length}</span>}
+        </button>
+      </div>
       <section className="office-scene" aria-label="사무실 장면" data-room={room}>
         {flat ? planView : (
           <SceneBoundary fallback={planView}>
             <Suspense fallback={<p className="office-scene-message" role="status">사무실을 불러오는 중이에요.</p>}>
-              <OfficeScene room={room} statuses={statuses} select={(id) => setDesk({ id })} reset={reset} reducedMotion={reducedMotion} fallback={planView} />
+              <OfficeScene room={room} statuses={statuses} select={setDesk} reset={reset} reducedMotion={reducedMotion} fallback={planView} />
             </Suspense>
           </SceneBoundary>
         )}
         <div className="office-keyboard">
-          {displayed.map((employee) => <button key={employee.id} type="button" onClick={() => setDesk({ id: employee.id })}>{employee.name} 업무 열기</button>)}
+          {displayed.map((employee) => <button key={employee.id} type="button" onClick={() => setDesk(employee.id)}>{employee.name} 업무 열기</button>)}
         </div>
       </section>
       <nav className="office-dock" aria-label="오피스 공간 이동">
@@ -164,19 +198,16 @@ export function OfficePage() {
           <div className="office-settings-menu">
             <button type="button" onClick={() => setFlat((previous) => !previous)}>{flat ? '3D로 보기' : '2D로 보기'}</button>
             {!flat && <button type="button" onClick={() => setReset((previous) => previous + 1)}>시점 초기화</button>}
+            <Link to="/studio">수동 작업실</Link>
             <Link to="/">콘텐츠 라이브러리</Link>
           </div>
         </details>
       </nav>
       {activeEmployee && (
-        <OfficeWorkDialog key={activeEmployee.id} employee={activeEmployee} status={statuses[activeEmployee.id]}
-          runs={runs} active={current} blocked={busy(current)} pdfDraft={pdfDraft} pdfProduct={pdfProduct} onPdfDraft={setPdfDraft} initialProduct={desk?.product}
-          onPdfRegistered={registeredPdf} onViewPdfProduct={(id) => openDesk('production', id)}
-          pdfReading={pdfReading}
-          search={search.data ?? null} searchError={searchError} startingSearch={startingSearch} onSearch={startLiveSearch}
-          onPdfReading={(reading) => { setPdfReading(reading); if (reading) { setPdfDraft(null); setPdfProduct(null); } }}
-          close={() => setDesk(null)} open={openDesk} launch={launch} decide={decide} />
+        <OfficeWorkDialog key={activeEmployee.id} employee={activeEmployee} tasks={tasks[activeEmployee.id]} ready={connected}
+          upload={upload} search={activeEmployee.id === 'research' && search.data ? startLiveSearch : null} close={() => setDesk(null)} />
       )}
+      {showResults && <OfficeResultsDialog products={results} loading={connected && list.data === undefined && !list.error} close={() => setShowResults(false)} />}
     </main>
   );
 }

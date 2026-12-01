@@ -1,7 +1,7 @@
 // S3 제작 진행 (웹 모드) — 담당 이규동
 // 입력 확인 → 구성안 작업 → 구성안 검토(승인/수정 요청) → 문구·출력 작업 → 카드 검토(최종 승인/수정 요청) → 결과 보기 웹에 내보내기
 // 작업이 도는 동안 2초마다 상태를 다시 불러옴. 실행은 이 컴퓨터의 Claude Code. 진행 표시는 서버가 준 실제 단계·시각만 씀
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import {
   JOB_LABEL, aiBgUrl, aiCardUrl, brandShotUrl, describeProgress, figmaEditedUrl, imageUrl, pngUrl, studioFetch, usePolling, useStudioStatus,
@@ -19,17 +19,14 @@ import { ClaudeStatus, StudioOff } from './StudioCommon';
 import { PublishPanel } from './PublishPanel';
 import './studio.css';
 
-export function StudioProductPage({ embeddedId, onEdit }: { embeddedId?: string; onEdit?: EditInput } = {}) {
+export function StudioProductPage() {
   const { status } = useStudioStatus();
-  const { id: routeId = '' } = useParams();
-  const id = embeddedId ?? routeId;
+  const { id = '' } = useParams();
   if (status === undefined) return <div className="page"><Loading /></div>;
   if (status === null) return <StudioOff />;
   // key: 다른 제품으로 넘어가면 화면을 새로 그림 (이전 제품 내용이 새 데이터가 올 때까지 남아 보이지 않게)
-  return <StudioProduct key={id} id={id} revisionTypes={status.revision_types} embedded={embeddedId !== undefined} onEdit={onEdit} />;
+  return <StudioProduct key={id} id={id} revisionTypes={status.revision_types} />;
 }
-
-type EditInput = (field?: string | null) => void;
 
 type RevisionDraft = { types: string[]; cards: number[]; memo: string };
 
@@ -43,7 +40,7 @@ function useNow(active: boolean) {
   return now;
 }
 
-function StudioProduct({ id, revisionTypes, embedded, onEdit }: { id: string; revisionTypes: RevisionType[]; embedded: boolean; onEdit?: EditInput }) {
+function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: RevisionType[] }) {
   const { status } = useStudioStatus();
   const index = useIndex();
   const labels = index.status === 'ready' ? index.data.labels : undefined;
@@ -58,9 +55,8 @@ function StudioProduct({ id, revisionTypes, embedded, onEdit }: { id: string; re
   const [revision, setRevision] = useState<RevisionDraft | null>(null);
   const [seen, setSeen] = useState<Set<number>>(() => new Set([1]));
   const formRef = useRef<HTMLDivElement>(null);
-  const pane = useRef<HTMLDivElement>(null);
 
-  if (error && !data) return <div className={embedded ? '' : 'page'}>{!embedded && <BackLink />}<ErrorState error={error} /></div>;
+  if (error && !data) return <div className="page"><BackLink /><ErrorState error={error} /></div>;
   if (!data) return <div className="page"><Loading /></div>;
   const p = data;
   const a = p.actions;
@@ -80,8 +76,7 @@ function StudioProduct({ id, revisionTypes, embedded, onEdit }: { id: string; re
       refresh();
       // 작업을 시작·예약한 요청이면 진행 상태가 보이는 맨 위로 (검토하던 위치에 머물면 진행이 안 보임)
       if (/\/(jobs|approve|revisions|render)$/.test(path) && method === 'POST') {
-        const view = embedded ? pane.current?.closest('dialog') : window;
-        view?.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       }
       return true;
     } catch (e) {
@@ -116,8 +111,8 @@ function StudioProduct({ id, revisionTypes, embedded, onEdit }: { id: string; re
   );
 
   return (
-    <div ref={pane} className={embedded ? 'studio-detail' : 'page studio-detail'}>
-      {!embedded && <BackLink glowif={Boolean(p.glowif)} />}
+    <div className="page studio-detail">
+      <BackLink glowif={Boolean(p.glowif)} />
       <header className="studio-detail-head">
         <div className="studio-detail-title">
           <h1 className="page-title">{p.name}</h1>
@@ -134,28 +129,18 @@ function StudioProduct({ id, revisionTypes, embedded, onEdit }: { id: string; re
       {status && (!status.claude.installed || status.claude.logged_in === false) && <ClaudeStatus info={status.claude} />}
       {actionError && <p className="notice notice-error" role="alert">{actionError}</p>}
 
-      {embedded && p.office_preview && (
-        <p className={`notice ${p.office_preview.notice ? 'notice-warn' : 'notice-info'}`} role="status">
-          {p.office_preview.notice || (p.pngs.length
-            ? '카드 이미지가 준비됐어요. 아래에서 카드별 결과를 확인할 수 있어요.'
-            : p.stage === 'plan' && !a.running ? '구성안 결과를 확인하고 카드 제작을 이어갈 수 있어요.'
-              : '구성안과 문구를 확인한 뒤 카드 이미지까지 만들어요.')}
-        </p>
-      )}
-
       {/* 지금 상태: 대기 · 진행 · 실패 */}
       {job?.status === 'queued' && <QueuedPanel job={job} busy={busy} onCancel={() => act(`/products/${id}/queue`, undefined, 'DELETE')} />}
       {job?.status === 'running' && <JobProgress job={job} />}
       {failed && (
         <FailurePanel job={failed} detail={p} busy={busy}
-          onRetry={(kind) => act(`/products/${id}/jobs`, { kind, ...(embedded && p.office_preview ? { office_preview: true } : {}) })}
+          onRetry={(kind) => act(`/products/${id}/jobs`, { kind })}
           onRevise={openRevision}
-          onEdit={onEdit}
         />
       )}
 
       {/* 입력 단계 */}
-      {p.stage === 'input' && <InputStage detail={p} busy={busy} hideStart={Boolean(failed) || a.running} onEdit={onEdit} onPlan={() => act(`/products/${id}/jobs`, { kind: 'plan', ...(embedded && p.office_preview ? { office_preview: true } : {}) })} />}
+      {p.stage === 'input' && <InputStage detail={p} busy={busy} hideStart={Boolean(failed) || a.running} onPlan={() => act(`/products/${id}/jobs`, { kind: 'plan' })} />}
 
       {/* 구성안 검토 */}
       {p.cards && p.stage === 'plan' && (
@@ -361,14 +346,10 @@ function JobProgress({ job }: { job: StudioJob }) {
 }
 
 // 입력 고치기 화면의 해당 칸으로 바로 가는 주소 (?field=칸 이름, #125)
-const editUrl = (id: string, field?: string | null) => `/studio/${encodeURIComponent(id)}/edit${field ? `?field=${encodeURIComponent(field)}` : ''}`;
-
-const editInPlace = (onEdit?: EditInput, field?: string | null) => onEdit
-  ? (event: MouseEvent<HTMLAnchorElement>) => { event.preventDefault(); onEdit(field); }
-  : undefined;
+const editUrl = (id: string, field?: string | null) => `/studio/${id}/edit${field ? `?field=${encodeURIComponent(field)}` : ''}`;
 
 // 작업 실패: 쉬운 설명 → 고칠 곳(눌러서 이동) → 다음 할 일 버튼. 오류 코드·Claude 원문은 「자세한 기록」에 접어 둠 (#125)
-function FailurePanel({ job, detail, busy, onRetry, onRevise, onEdit }: { onEdit?: EditInput; job: StudioJob; detail: ProductDetail; busy: boolean; onRetry: (kind: 'plan' | 'copy') => void; onRevise: (draft?: Partial<RevisionDraft> | null) => void }) {
+function FailurePanel({ job, detail, busy, onRetry, onRevise }: { job: StudioJob; detail: ProductDetail; busy: boolean; onRetry: (kind: 'plan' | 'copy') => void; onRevise: (draft?: Partial<RevisionDraft> | null) => void }) {
   const a = detail.actions;
   const reportLines = job.report ? [...job.report.오류, ...job.report.알림.filter((n) => n && n !== '없음')] : [];
   const info = failureGuide(job.error_code, reportLines);
@@ -412,7 +393,7 @@ function FailurePanel({ job, detail, busy, onRetry, onRevise, onEdit }: { onEdit
         <ul className="fail-fix" aria-label="고칠 곳">
           {inputIssues.map((it, i) => (
             <li key={i}>
-              <Link to={editUrl(detail.id, inputFieldOf(it.where))} onClick={editInPlace(onEdit, inputFieldOf(it.where))}><strong>{plainWhere(it.where)}</strong> {it.message}</Link>
+              <Link to={editUrl(detail.id, inputFieldOf(it.where))}><strong>{plainWhere(it.where)}</strong> {it.message}</Link>
             </li>
           ))}
         </ul>
@@ -425,10 +406,10 @@ function FailurePanel({ job, detail, busy, onRetry, onRevise, onEdit }: { onEdit
       {job.revision?.memo && <p className="fail-memo"><span className="muted">보낸 수정 요청</span> {job.revision.memo}</p>}
       <p className="muted fail-safe">이번 작업 결과는 반영하지 않았어요. 기존 입력·구성안·카드는 그대로예요.</p>
       <div className="action-bar">
-        {fixInput && <Link className="btn btn-primary" to={editUrl(detail.id, inputIssues[0] ? inputFieldOf(inputIssues[0].where) : null)} onClick={editInPlace(onEdit, inputIssues[0] ? inputFieldOf(inputIssues[0].where) : null)}><Icon name="edit" size={18} /> 입력 고치기</Link>}
+        {fixInput && <Link className="btn btn-primary" to={editUrl(detail.id, inputIssues[0] ? inputFieldOf(inputIssues[0].where) : null)}><Icon name="edit" size={18} /> 입력 고치기</Link>}
         {fixCards && <button className="btn btn-primary" type="button" disabled={busy} onClick={() => onRevise({ cards, types: reviseTypes, memo: '' })}><Icon name="edit" size={18} /> {cards.length ? `${cards.join('·')}번 카드 수정 요청` : '수정 요청 열기'}</button>}
         {retry && <button className={`btn${fixInput || fixCards ? '' : ' btn-primary'}`} type="button" disabled={busy} onClick={retry.run}><Icon name={retry.icon} size={18} /> {retry.label}</button>}
-        {showEdit && !fixInput && <Link className="btn" to={editUrl(detail.id)} onClick={editInPlace(onEdit)}><Icon name="edit" size={18} /> 입력 고치기</Link>}
+        {showEdit && !fixInput && <Link className="btn" to={editUrl(detail.id)}><Icon name="edit" size={18} /> 입력 고치기</Link>}
         {(a.wait_ahead ?? 0) > 0 && <span className="muted">다시 시작하면 앞 작업 {a.wait_ahead}개가 끝난 뒤 시작해요.</span>}
       </div>
       <FailureDetails job={job} detail={detail} reportLines={reportLines} />
@@ -491,7 +472,7 @@ function JobNotes({ job }: { job: StudioJob | null }) {
 }
 
 // ── 입력 단계: 입력 확인 결과와 자료·이미지 상태, 구성안 만들기
-function InputStage({ detail, busy, hideStart, onPlan, onEdit }: { onEdit?: EditInput; detail: ProductDetail; busy: boolean; hideStart: boolean; onPlan: () => void }) {
+function InputStage({ detail, busy, hideStart, onPlan }: { detail: ProductDetail; busy: boolean; hideStart: boolean; onPlan: () => void }) {
   const a = detail.actions;
   const v = detail.input.values;
   const text = (k: string) => { const x = v[k]; return Array.isArray(x) ? x.join(', ') : x ?? ''; };
@@ -504,7 +485,7 @@ function InputStage({ detail, busy, hideStart, onPlan, onEdit }: { onEdit?: Edit
       </div>
       <div className="input-overview">
         <div className="panel">
-          <CheckPanel check={detail.check} productId={detail.id} canEdit={Boolean(a.can_edit_input)} onEdit={onEdit} />
+          <CheckPanel check={detail.check} productId={detail.id} canEdit={Boolean(a.can_edit_input)} />
           <dl className="input-facts">
             <div><dt>제품명</dt><dd>{text('제품명') || '—'}</dd></div>
             <div><dt>콘텐츠 목적</dt><dd>{text('콘텐츠 목적') || '—'}</dd></div>
@@ -528,7 +509,7 @@ function InputStage({ detail, busy, hideStart, onPlan, onEdit }: { onEdit?: Edit
       </div>
       {!hideStart && (
         <ReviewBar waitAhead={a.wait_ahead ?? 0} note={errors ? `입력 확인 오류 ${errors}개를 먼저 고쳐 주세요.` : '구성안 작업은 보통 몇 분 걸려요. 끝나면 검토를 요청해요.'}>
-          {a.can_edit_input && <Link className="btn" to={editUrl(detail.id)} onClick={editInPlace(onEdit)}><Icon name="edit" size={18} /> 입력 고치기</Link>}
+          {a.can_edit_input && <Link className="btn" to={`/studio/${detail.id}/edit`}><Icon name="edit" size={18} /> 입력 고치기</Link>}
           <button className="btn btn-primary" type="button" disabled={!a.can_plan || busy} onClick={onPlan}>구성안 만들기</button>
         </ReviewBar>
       )}
@@ -536,14 +517,14 @@ function InputStage({ detail, busy, hideStart, onPlan, onEdit }: { onEdit?: Edit
   );
 }
 
-function CheckPanel({ check, productId, canEdit, onEdit }: { check: Report; productId: string; canEdit: boolean; onEdit?: EditInput }) {
+function CheckPanel({ check, productId, canEdit }: { check: Report; productId: string; canEdit: boolean }) {
   // 입력 항목 문제는 눌러서 입력 고치기의 그 칸으로 이동 (#125)
   const link = canEdit ? (where: string) => editUrl(productId, inputFieldOf(where)) : undefined;
   return (
     <div className="check-panel">
       {check.errors.length === 0 && check.warnings.length === 0 && <p className="ok-text"><Icon name="check" size={16} /> 필수 항목·이미지·지시문 검사를 모두 통과했어요.</p>}
-      <IssueList items={check.errors} tone="error" link={link} onEdit={onEdit} />
-      <IssueList items={check.warnings} tone="warn" link={link} onEdit={onEdit} />
+      <IssueList items={check.errors} tone="error" link={link} />
+      <IssueList items={check.warnings} tone="warn" link={link} />
     </div>
   );
 }
@@ -574,7 +555,7 @@ function ValidationPanel({ validation }: { validation: ProductDetail['validation
 }
 
 // 오류 코드(INPUT_MISSING 등)는 짧은 우리말 꼬리표로, 위치('## 제품명'·'3번 카드.copy.title')는 사람이 읽는 말로 (#125)
-function IssueList({ items, tone, prefix, link, onEdit }: { onEdit?: EditInput; items: { code?: string; where: string; message: string }[]; tone: 'error' | 'warn' | 'info'; prefix?: string; link?: (where: string) => string }) {
+function IssueList({ items, tone, prefix, link }: { items: { code?: string; where: string; message: string }[]; tone: 'error' | 'warn' | 'info'; prefix?: string; link?: (where: string) => string }) {
   if (!items.length) return null;
   return (
     <ul className={`issues issues-${tone}`}>
@@ -582,7 +563,7 @@ function IssueList({ items, tone, prefix, link, onEdit }: { onEdit?: EditInput; 
         const tag = prefix ? <span className="issue-tag">{prefix}</span> : it.code ? <span className="issue-tag" title={it.code}>{errorShort(it.code)}</span> : null;
         const body = <><strong className="issue-where">{plainWhere(it.where)}</strong> {it.message}</>;
         const to = link && inputFieldOf(it.where) ? link(it.where) : null;
-        return <li key={i}>{tag} {to ? <Link to={to} onClick={editInPlace(onEdit, inputFieldOf(it.where))}>{body}</Link> : body}</li>;
+        return <li key={i}>{tag} {to ? <Link to={to}>{body}</Link> : body}</li>;
       })}
     </ul>
   );

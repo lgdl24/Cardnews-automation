@@ -122,6 +122,8 @@ export interface ProductSummary {
   /** 대표 카드: 출력된 첫 PNG (없으면 null) */
   thumb?: { file: string; v: number } | null;
   png_count?: number;
+  ai_busy?: boolean;
+  office_preview?: { pdf?: boolean; notice: string | null };
   /** 마지막으로 끝난 작업 (job_finished 기록) */
   last_job?: { kind: JobKind | null; ok: boolean; error_code: string | null; ts: string } | null;
   /** 인스타 게시 요약 (게시 기록이 있을 때) */
@@ -207,7 +209,6 @@ export interface ProductDetail extends ProductSummary {
   check: Report;
   cards: { stage: StudioStage; sources: Source[]; analysis: Analysis; cards: StudioCard[]; brand_mood?: BrandMood } | null;
   validation: (Report & { quality: { coverage: number | null; evidence_rate: number | null; caution: { total: number } | null } | null }) | null;
-  office_preview?: { notice: string | null };
   pngs: { file: string; v: number }[];
   events: StudioEvent[];
   job: StudioJob | null;

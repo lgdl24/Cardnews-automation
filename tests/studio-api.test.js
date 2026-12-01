@@ -13,14 +13,25 @@ const SRC = 'toneup-sunscreen-r1';
 const FAKE = path.join(__dirname, 'fixtures', 'fake-claude.js');
 const PNG_DIR = path.join(ROOT, 'docs/examples/web-data/projects', SRC, 'png');
 
-async function startServer() {
+async function startServer({ sparsePdf = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cardnews-studio-'));
   const productsDir = path.join(dir, 'products');
   fs.mkdirSync(productsDir);
   const exportConfigFile = path.join(dir, 'export.json');
   fs.writeFileSync(exportConfigFile, JSON.stringify({ out_dir: path.join(dir, 'web'), projects: [] }));
   const exported = [];
-  process.env.FAKE_CLAUDE_SOURCE = path.join(ROOT, 'products', SRC, 'cards.json');
+  const source = path.join(ROOT, 'products', SRC, 'cards.json');
+  process.env.FAKE_CLAUDE_SOURCE = source;
+  if (sparsePdf) {
+    const cards = JSON.parse(fs.readFileSync(source, 'utf8'));
+    cards.sources = cards.sources.filter((item) => item.section !== '사용 방법');
+    cards.analysis.usage = [];
+    for (const card of cards.cards) card.image = null;
+    Object.assign(cards.cards[1], { template: 'description', copy: { title: '톤업 선크림', items: ['SPF50+ PA++++'] } });
+    Object.assign(cards.cards[3], { role: 'detail', evidence: ['S4'], copy: { title: '핑크 베이지', items: ['핑크 베이지 컬러'] } });
+    process.env.FAKE_CLAUDE_SOURCE = path.join(dir, 'office-cards.json');
+    fs.writeFileSync(process.env.FAKE_CLAUDE_SOURCE, JSON.stringify(cards));
+  }
   process.env.FAKE_CLAUDE_PNG_DIR = PNG_DIR;
   const studio = createStudio({
     productsDir,
@@ -124,7 +135,7 @@ test('오피스 PDF 자동 제작은 구성안·카드 PNG까지 이어지고 �
     const id = 'office-pdf-test';
     const result = await s.call('POST', '/products', { id, ...formValues(), office_preview: true });
     assert.equal(result.status, 201);
-    assert.deepEqual(result.body.office_preview, { notice: null });
+    assert.deepEqual(result.body.office_preview, { pdf: true, notice: null });
     await s.waitIdle();
     const { body } = await s.call('GET', `/products/${id}`);
     assert.equal(body.stage, 'copy', JSON.stringify({ job: body.job?.error_code, check: body.check, validation: body.validation, preview: body.office_preview }));
@@ -137,19 +148,49 @@ test('오피스 PDF 자동 제작은 구성안·카드 PNG까지 이어지고 �
   }
 });
 
-test('오피스 자동 제작은 PDF 입력에서 빠진 필수 항목이 있으면 작업을 시작하지 않아요', async () => {
-  const s = await startServer();
+test('오피스는 사용법과 사진 없는 PDF도 원문만으로 5장을 만들어요', async () => {
+  const s = await startServer({ sparsePdf: true });
   try {
     const fields = formValues();
     delete fields.values['사용 방법'];
-    const id = 'office-pdf-missing';
-    const { body } = await s.call('POST', '/products', { id, ...fields, office_preview: true });
-    assert.equal(body.stage, 'input');
-    assert.equal(body.job, null);
-    assert.match(body.office_preview.notice, /입력 자료/);
-    assert.ok(body.check.errors.some((error) => error.where.includes('사용 방법')));
-    assert.equal(body.actions.can_edit_input, true);
+    fields.images = [];
+    const id = 'office-pdf-sparse';
+    const { body: started } = await s.call('POST', '/products', { id, ...fields, office_preview: true });
+    assert.equal(started.office_preview.notice, null);
+    await s.waitIdle();
+    const { body: result } = await s.call('GET', `/products/${id}`);
+    assert.equal(result.stage, 'copy', JSON.stringify({ job: result.job?.error_code, validation: result.validation, preview: result.office_preview }));
+    assert.equal(result.pngs.length, 5);
+    assert.deepEqual(result.cards.analysis.usage, []);
+    assert.ok(result.cards.cards.every((card) => card.role !== 'usage' && !card.image));
+    assert.equal(result.office_preview.notice, null);
+
+    const { body: manual } = await s.call('POST', '/products', { id: 'manual-sparse', ...fields });
+    assert.ok(manual.check.errors.some((error) => error.where.includes('사용 방법')));
+    assert.equal(manual.actions.can_plan, false);
   } finally {
+    s.close();
+  }
+});
+
+test('오피스는 주의 표현을 자동으로 한 번 수정한 뒤 카드 이미지를 공개 대기 상태에 둬요', async () => {
+  const s = await startServer();
+  const previous = process.env.FAKE_CLAUDE_SCENARIO;
+  process.env.FAKE_CLAUDE_SCENARIO = 'office-caution';
+  try {
+    const id = 'office-pdf-caution';
+    await s.call('POST', '/products', { id, ...formValues(), office_preview: true });
+    await s.waitIdle();
+    const { body } = await s.call('GET', `/products/${id}`);
+    assert.equal(body.office_preview.notice, null);
+    assert.equal(body.stage, 'copy');
+    assert.equal(body.pngs.length, 5);
+    assert.equal(body.events.filter((event) => event.event === 'revision_requested').length, 1);
+    assert.deepEqual(body.validation.cautions, []);
+    assert.equal(body.actions.can_export, false);
+  } finally {
+    if (previous === undefined) delete process.env.FAKE_CLAUDE_SCENARIO;
+    else process.env.FAKE_CLAUDE_SCENARIO = previous;
     s.close();
   }
 });

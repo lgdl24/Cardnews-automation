@@ -1,24 +1,30 @@
 import { studioFetch, type ExtractResult, type FormDef, type ProductDetail } from '../../studio/api';
-import { productInputBody, type ProductImage, type ProductValues } from '../../studio/product-input';
+import { productInputBody, type ProductValues } from '../../studio/product-input';
 
-export interface OfficePdfDraft {
-  id: string;
-  values: ProductValues;
-  images: ProductImage[];
-  missing: string[];
-  warnings: string[];
+function base64(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+    reader.onerror = () => reject(new Error('PDF를 읽지 못했어요.'));
+    reader.readAsDataURL(file);
+  });
 }
 
-export async function readOfficePdf(form: FormDef, values: ProductValues, files: File[], result: ExtractResult): Promise<OfficePdfDraft> {
-  const image = await import('./office-pdf-image').then(({ embeddedProductPhoto }) => embeddedProductPhoto(files)).catch(() => null);
-  const missing = form.groups.flatMap((group) => group.fields)
-    .filter((field) => field.required && (field.type === 'images' ? !image : !values[field.key]?.trim() && field.default === undefined))
-    .map((field) => field.key);
-  return { id: `pdf-${crypto.randomUUID().slice(0, 13)}`, values, images: image ? [image] : [], missing, warnings: result.warnings };
-}
-
-export async function registerOfficePdf(form: FormDef, draft: OfficePdfDraft) {
+export async function createOfficePdf(file: File, form: FormDef) {
+  const photos = import('./office-pdf-image').then(({ embeddedProductPhoto }) => embeddedProductPhoto([file])).catch(() => null);
+  const result = await studioFetch<ExtractResult>('/extract', {
+    method: 'POST', body: { files: [{ name: file.name.normalize('NFC'), data: await base64(file) }] },
+  });
+  if (result.warnings.length) throw new Error('PDF에 확인이 필요한 내용이 있어 제작을 멈췄어요.');
+  const values: ProductValues = Object.fromEntries(Object.entries(result.values)
+    .map(([key, value]) => [key, Array.isArray(value) ? value.join('\n') : value]));
+  if (!values['제품명']?.trim() || !values['주요 특징']?.trim()) {
+    throw new Error('PDF에서 제품명과 소개 내용을 함께 찾지 못했어요.');
+  }
+  values['콘텐츠 목적'] ||= '제품 소개';
+  const image = await photos;
+  const id = `pdf-${crypto.randomUUID().slice(0, 13)}`;
   return studioFetch<ProductDetail>('/products', {
-    method: 'POST', body: { ...productInputBody(form, draft.id, draft.values, draft.images), office_preview: true },
+    method: 'POST', body: { ...productInputBody(form, id, values, image ? [image] : []), office_preview: true },
   });
 }

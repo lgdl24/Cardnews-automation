@@ -10,6 +10,7 @@
 // 이 파일은 환경변수·비밀 값을 출력하거나 기록하지 않는다.
 const fs = require('fs');
 const { isDeepStrictEqual } = require('node:util');
+const { officePreviewOf } = require('./office-preview');
 const { glowifInfo, glowifPlan } = require('./glowif-product');
 const { topics: glowifTopics } = require('../../config/glowif.json');
 const os = require('os');
@@ -390,6 +391,10 @@ async function runJob({
     });
   }
   let prompt = fillPrompt({ mode, kind, vars, root, overlayDir });
+  if (mode === 'web' && officePreviewOf(productDir)?.pdf === true) {
+    if (kind === 'copy') prompt = prompt.replace('사람이 웹에서', '오피스의 구성안 검증이 완료되어');
+    prompt += '\n\n[오피스 PDF 미리보기]\n자료에 사용 방법이 비어 있으면 analysis.usage는 빈 배열로 두고 사용 방법 카드를 만들지 않아요. 그 자리는 자료에 있는 특징, 패키지 등으로 구성해요. 제품 사진이 없으면 텍스트 중심 표지형·설명형을 사용하고, 제품 사진을 만들어내지 않아요. 원문에 없는 성분·효능·사용 순서를 추가하지 않아요.';
+  }
   const glowif = mode === 'web' && glowifInfo(productDir);
   if (glowif) {
     prompt += '\n\n[Glowif 가상 제품 제작 기준]\n가상 제품 설정을 원문 근거로 사용하고, 효능·성분·수치·비교·사용성 시험 결과를 추가하지 않아요. 1장은 상황과 제품명·답을 담은 부제, 2장은 직접 답하는 핵심 특징, 3장은 상세 특징, 4장은 사용법, 5장은 같은 문제와 답을 한 줄로 묶어요. 5장을 질문으로 끝내지 않아요. 1·2·5장은 공통 근거를 연결하고 1·5장에 ‘AI로 만든 가상 제품’ 배지를 넣어요. 제품 사진은 main.png만 사용해요. 제품의 특징과 사용법은 자연스럽게 소개해요.';

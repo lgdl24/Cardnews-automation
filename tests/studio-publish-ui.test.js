@@ -50,7 +50,7 @@ function igStatus(over = {}) {
 }
 const ready = () => igStatus({ acks: ['ai_image'], can_publish: true, can_schedule: true, blockers: [] });
 
-async function open(t, { ig, width = 1440, scheme = 'light', requests = [], onWrite = null, office = false }) {
+async function open(t, { ig, width = 1440, scheme = 'light', requests = [], onWrite = null }) {
   const context = await browser.newContext({ viewport: { width, height: 1000 }, colorScheme: scheme, reducedMotion: 'reduce' });
   t.after(() => context.close());
   const page = await context.newPage();
@@ -77,7 +77,7 @@ async function open(t, { ig, width = 1440, scheme = 'light', requests = [], onWr
     if (u.pathname.endsWith('/instagram')) return route.fulfill({ json: state.ig });
     return route.fulfill({ json: product });
   });
-  await page.goto(office ? `${origin}/office` : `${origin}/studio/gel-cream`, { waitUntil: 'networkidle' });
+  await page.goto(`${origin}/studio/gel-cream`, { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
   return { page, state };
 }
@@ -151,23 +151,17 @@ test('예약: 시각을 고르고 확인하면 예약 요청, 예약 중에는 �
   assert.equal(requests[1].method, 'DELETE');
 });
 
-test('오피스에서 기존 게시 확인을 열고 취소해도 카드 업무 창은 유지돼요', async (t) => {
+test('수동 작업실에서 게시 확인을 취소하면 게시 패널을 계속 볼 수 있어요', async (t) => {
   const requests = [];
-  const { page } = await open(t, { ig: ready(), requests, office: true, width: 390 });
-  await page.getByLabel('보기 설정').click();
-  await page.getByRole('button', { name: '2D로 보기', exact: true }).click();
-  await page.getByRole('navigation', { name: '오피스 공간 이동' }).getByRole('button', { name: '카드 제작', exact: true }).click();
-  await page.getByLabel('2D 사무실').getByRole('button', { name: /카드 제작/ }).click();
-  const work = page.getByRole('dialog', { name: '카드 제작' });
-  await work.getByRole('button', { name: /리프레싱 젤 크림/ }).click();
-  await work.getByRole('button', { name: '지금 게시', exact: true }).click();
+  const { page } = await open(t, { ig: ready(), requests, width: 390 });
+  await page.getByRole('button', { name: '지금 게시', exact: true }).click();
   const confirmation = page.getByRole('dialog', { name: '인스타에 지금 공개 게시할까요?' });
   await confirmation.waitFor();
   await page.keyboard.press('Escape');
   await confirmation.waitFor({ state: 'hidden' });
-  await work.getByRole('heading', { name: '인스타 게시', exact: true }).waitFor();
+  await page.getByRole('heading', { name: '인스타 게시', exact: true }).waitFor();
   assert.deepEqual(requests, []);
-  assert.equal(new URL(page.url()).pathname, '/office');
+  assert.equal(new URL(page.url()).pathname, '/studio/gel-cream');
 });
 
 test('결과 불분명은 확인 버튼만, 놓친 예약은 이유와 지우기, 게시 완료는 링크', async (t) => {
