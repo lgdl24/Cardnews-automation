@@ -19,13 +19,14 @@ import { ClaudeStatus, StudioOff } from './StudioCommon';
 import { PublishPanel } from './PublishPanel';
 import './studio.css';
 
-export function StudioProductPage() {
+export function StudioProductPage({ embeddedId }: { embeddedId?: string } = {}) {
   const { status } = useStudioStatus();
-  const { id = '' } = useParams();
+  const { id: routeId = '' } = useParams();
+  const id = embeddedId ?? routeId;
   if (status === undefined) return <div className="page"><Loading /></div>;
   if (status === null) return <StudioOff />;
   // key: 다른 제품으로 넘어가면 화면을 새로 그림 (이전 제품 내용이 새 데이터가 올 때까지 남아 보이지 않게)
-  return <StudioProduct key={id} id={id} revisionTypes={status.revision_types} />;
+  return <StudioProduct key={id} id={id} revisionTypes={status.revision_types} embedded={embeddedId !== undefined} />;
 }
 
 type RevisionDraft = { types: string[]; cards: number[]; memo: string };
@@ -40,12 +41,12 @@ function useNow(active: boolean) {
   return now;
 }
 
-function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: RevisionType[] }) {
+function StudioProduct({ id, revisionTypes, embedded }: { id: string; revisionTypes: RevisionType[]; embedded: boolean }) {
   const { status } = useStudioStatus();
   const index = useIndex();
   const labels = index.status === 'ready' ? index.data.labels : undefined;
   const { data, error, refresh, setData } = usePolling(
-    () => studioFetch<ProductDetail>(`/products/${id}`),
+    () => studioFetch<ProductDetail>(`/products/${encodeURIComponent(id)}`),
     [id],
     (d) => (d && (d.actions.running || d.ai_card?.running || d.ai_bg?.running || d.figma?.push?.running) ? 2000 : null),
   );
@@ -55,8 +56,9 @@ function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: Revis
   const [revision, setRevision] = useState<RevisionDraft | null>(null);
   const [seen, setSeen] = useState<Set<number>>(() => new Set([1]));
   const formRef = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
 
-  if (error && !data) return <div className="page"><BackLink /><ErrorState error={error} /></div>;
+  if (error && !data) return <div className={embedded ? '' : 'page'}>{!embedded && <BackLink />}<ErrorState error={error} /></div>;
   if (!data) return <div className="page"><Loading /></div>;
   const p = data;
   const a = p.actions;
@@ -75,7 +77,10 @@ function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: Revis
       else if (r.id) setData(r as ProductDetail);
       refresh();
       // 작업을 시작·예약한 요청이면 진행 상태가 보이는 맨 위로 (검토하던 위치에 머물면 진행이 안 보임)
-      if (/\/(jobs|approve|revisions|render)$/.test(path) && method === 'POST') window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      if (/\/(jobs|approve|revisions|render)$/.test(path) && method === 'POST') {
+        const view = embedded ? pane.current?.closest('dialog') : window;
+        view?.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      }
       return true;
     } catch (e) {
       setActionError((e as Error).message);
@@ -109,8 +114,8 @@ function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: Revis
   );
 
   return (
-    <div className="page studio-detail">
-      <BackLink glowif={Boolean(p.glowif)} />
+    <div ref={pane} className={embedded ? 'studio-detail' : 'page studio-detail'}>
+      {!embedded && <BackLink glowif={Boolean(p.glowif)} />}
       <header className="studio-detail-head">
         <div className="studio-detail-title">
           <h1 className="page-title">{p.name}</h1>

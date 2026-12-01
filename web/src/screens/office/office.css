@@ -3,7 +3,7 @@
   --office-line: #dcd1dc; --office-accent: #65477d; --office-accent-soft: #ede3f2;
   --office-surface: #f6eef8; --office-dock: rgb(255 250 245 / 91%); --office-input: #a18ba4;
   position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto;
-  background: radial-gradient(ellipse at 21% 4%, #fff5e8, #f2e8df 48%, #e4d9e5 100%);
+  background: radial-gradient(ellipse at 21% 4%, #fff6eb, #f5ebe5 48%, #e7dce9 100%);
   color: var(--office-ink);
 }
 :root[data-theme="dark"] .office-page {
@@ -81,6 +81,7 @@
   color: var(--office-ink); background: var(--office-paper); box-shadow: 0 22px 65px rgb(48 30 46 / 21%);
 }
 .office-dialog::backdrop { background: rgb(53 39 54 / 27%); backdrop-filter: blur(3px); }
+.office-dialog[data-product="true"] { width: min(1040px, calc(100% - 24px)); }
 .office-dialog-inner { padding: 24px; overflow-wrap: anywhere; }
 .office-dialog-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
 .office-dialog-identity { display: flex; align-items: center; gap: 13px; }
@@ -126,6 +127,29 @@
 .office-activity li:last-child { border-bottom: 0; }
 .office-activity time { margin-left: 8px; color: var(--text-2); font-size: .875rem; }
 .office-card-list { margin: 6px 0 10px; padding-left: 24px; }
+
+.office-live-list { list-style: none; display: grid; gap: 6px; margin: 9px 0 0; padding: 0; }
+.office-live-list button {
+  display: grid; width: 100%; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 9px;
+  padding: 8px; background: var(--office-surface); color: var(--office-ink); border: 1px solid var(--office-line);
+  border-radius: 11px; text-align: left;
+}
+.office-live-list button:hover { background: var(--office-accent-soft); border-color: var(--office-input); }
+.office-live-mark, .office-live-list img {
+  display: grid; width: 42px; height: 42px; place-items: center; border-radius: 8px; object-fit: cover;
+  color: var(--office-accent); background: var(--office-paper);
+}
+.office-live-name { display: grid; line-height: 1.4; }
+.office-live-name small { color: var(--office-muted); }
+.office-live input[type="search"] {
+  border: 1px solid var(--office-input); border-radius: 8px; background: var(--office-paper); padding: 6px 9px;
+}
+.office-project-detail { min-width: 0; }
+.office-project-nav {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  margin: 14px 0; padding-bottom: 10px; border-bottom: 1px solid var(--office-line);
+}
+.office-project-detail .page-title { font-size: clamp(1.25rem, 3vw, 1.75rem); }
 
 .office-pdf-steps {
   list-style: none; margin: 0 0 17px; padding: 4px; display: grid; gap: 4px;

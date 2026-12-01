@@ -40,6 +40,15 @@ function Cylinder({ at, top, bottom, height, color }: { at: Vec; top: number; bo
   );
 }
 
+function Rug({ at, width, depth, color }: { at: Vec; width: number; depth: number; color: string }) {
+  return (
+    <mesh position={at} scale={[width, 1, depth]} receiveShadow>
+      <cylinderGeometry args={[.5, .5, .019, 64]} />
+      <meshStandardMaterial color={color} roughness={1} />
+    </mesh>
+  );
+}
+
 function OakFloor({ width, depth }: { width: number; depth: number }) {
   const grain = useMemo(() => {
     const canvas = document.createElement('canvas');
@@ -112,7 +121,7 @@ function Window({ x, y, z, width }: { x: number; y: number; z: number; width: nu
 function Lounge() {
   return (
     <group position={[0, 0, .16]}>
-      <Box at={[0, .025, 0]} size={[2.9, .041, 3.15]} color="#decaca" bevel={.16} />
+      <Rug at={[0, .022, 0]} width={3.06} depth={3.30} color="#e5d3d8" />
       <Box at={[0, .37, 1.12]} size={[1.85, .40, .76]} color="#aa95b5" bevel={.15} />
       <Box at={[0, .70, 1.44]} size={[1.85, .56, .22]} color={lilac} bevel={.14} />
       {[-.73, .73].map((x) => (
@@ -246,7 +255,7 @@ export function Desk({ employee, overview, select }: { employee: Employee; overv
       event.stopPropagation();
       select();
     }}>
-      <Box at={[0, .022, .42]} size={[3.1, .035, 2.91]} color={employee.color} bevel={.16} />
+      <Rug at={[0, .022, .42]} width={3.36} depth={3.10} color={employee.color} />
       <Box at={[0, .841, 0]} size={[2.79, .168, 1.42]} color={oak} bevel={.06} />
       {[-1.12, 1.12].flatMap((px) => [-.54, .54].map((pz) => (
         <Box key={`${px},${pz}`} at={[px, .397, pz]} size={[.12, .8, .12]} angle={[0, 0, Math.sign(px) * -.04]} color="#a17d61" />

@@ -125,6 +125,10 @@ test('office mobile research modal links the existing Glowif search and keeps th
  await draft.waitFor();
  assert.equal(await draft.getAttribute('href'), '/studio/glowif-sample');
  assert.equal(requested, 1);
+ await draft.click();
+ await research.getByRole('button', { name: '업무 목록' }).waitFor();
+ assert.equal(new URL(page.url()).pathname, '/office');
+ await research.getByRole('button', { name: '업무 목록' }).click();
  await research.getByRole('button', { name: '새벽 실행 체험' }).click();
  await research.getByRole('button', { name: '표현·근거 검토 보기' }).click();
  const review = page.getByRole('dialog', { name: '표현 검토' });
@@ -180,6 +184,42 @@ async function studioMock(route){
  const json=url.pathname.endsWith('/status')?status:url.pathname.endsWith('/jobs')?status.jobs:url.pathname.endsWith('/products')?{products:[product]}:product;
  await route.fulfill({json});
 }
+test('office opens the real studio review and final approval inside the staff modal', async (t) => {
+ let detail = { ...product };
+ const approvals = [];
+ const page = await open(t, '/office', { width: 390, studio: async (route) => {
+  const request = route.request();
+  const endpoint = new URL(request.url()).pathname;
+  if (endpoint.endsWith('/products/review/approve')) {
+   assert.equal(request.method(), 'POST');
+   approvals.push(request.postDataJSON());
+   detail = { ...detail, stage: 'approved', actions: { running: false, can_export: true } };
+   return route.fulfill({ json: { product: detail } });
+  }
+  if (endpoint.endsWith('/products/review')) return route.fulfill({ json: detail });
+  if (endpoint.endsWith('/products')) return route.fulfill({ json: { products: [detail] } });
+  if (endpoint.endsWith('/glowif/research')) return route.fulfill({ status: 404, json: { error: 'Unavailable' } });
+  return studioMock(route);
+ } });
+ await office2D(page);
+ const review = await openOfficeDesk(page, '표현 검토', 'compliance');
+ await review.getByRole('button', { name: /검토 제품/ }).click();
+ await review.getByRole('heading', { name: '카드 검토', exact: true }).waitFor();
+ await review.getByRole('button', { name: '2번 카드', exact: true }).click();
+ await review.getByText('이 카드의 원문 근거', { exact: true }).waitFor();
+ assert.deepEqual(approvals, []);
+ assert.equal(await review.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth + 1), true);
+ await review.getByRole('button', { name: '최종 승인', exact: true }).click();
+ await review.getByRole('heading', { name: '최종 카드', exact: true }).waitFor();
+ assert.deepEqual(approvals, [{ stage: 'final' }]);
+ assert.equal(new URL(page.url()).pathname, '/office');
+ await page.keyboard.press('Escape');
+ const production = await openOfficeDesk(page, '카드 제작', 'production');
+ await production.getByRole('button', { name: /검토 제품/ }).click();
+ await production.getByRole('heading', { name: '최종 카드', exact: true }).waitFor();
+ await production.getByRole('link', { name: '전체 작업실 화면' }).waitFor();
+ assert.deepEqual(approvals, [{ stage: 'final' }]);
+});
 test('studio filters reveal review work and selected cards expose evidence; failed revision keeps input',async t=>{
  const page=await open(t,'/studio',{studio:studioMock});await page.getByRole('button',{name:'검토 필요',exact:true}).click();
  await page.getByRole('link',{name:/검토 제품/}).click();await page.getByRole('button',{name:'2번 카드',exact:true}).click();

@@ -3,6 +3,8 @@ import { Link } from 'react-router';
 import { Icon } from '../../components/Icon';
 import { useStudioStatus } from '../../studio/api';
 import { MaterialsFill } from '../studio/ProductFormPage';
+import { StudioProductPage } from '../studio/StudioProductPage';
+import { OfficeProductList } from './OfficeProductList';
 import {
   employees, employeeStatus, employeeStatusLabel, employeeTask, examples, reviewFor, runTitle, sampleCards,
   type Employee, type EmployeeId, type EmployeeStatus, type GlowifSearch, type OfficeRun, type OfficeSource, type OfficeTrigger,
@@ -119,26 +121,36 @@ interface Props {
 export function OfficeWorkDialog({ employee, status, runs, active, blocked, pdfValues, pdfReading, search, searchError, startingSearch, onSearch, onPdfFill, onPdfReading, close, open, launch, decide }: Props) {
   const title = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const backToList = useRef<HTMLButtonElement>(null);
+  const { status: studio } = useStudioStatus();
   const [history, setHistory] = useState(false);
   const [viewing, setViewing] = useState('');
+  const [productId, setProductId] = useState<string | null>(null);
   const source = employee.id === 'materials' ? 'pdf' : employee.id === 'research' ? 'glowif' : null;
   const relevant = source ? runs.filter((run) => run.source === source) : runs;
   const run = relevant.find((item) => item.id === viewing) ?? relevant[0];
   const task = run ? employeeTask(run.source, employee.id) : undefined;
   const shownStatus = viewing ? employeeStatus(run, employee.id) : status;
+  const showDeskStatus = Boolean(source || run || !studio);
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
   }, []);
+  useEffect(() => { if (productId) backToList.current?.focus(); }, [productId]);
 
   function dismiss() {
     dialog.current?.close();
     close();
   }
 
+  function openProduct(id: string) {
+    setProductId(id);
+    dialog.current?.scrollTo({ top: 0 });
+  }
+
   return (
-    <dialog ref={dialog} className="office-dialog" data-workspace={employee.id} aria-labelledby={title}
+    <dialog ref={dialog} className="office-dialog" data-workspace={employee.id} data-product={Boolean(productId) || undefined} aria-labelledby={title}
       style={{ '--employee-color': employee.color } as CSSProperties}
-      onCancel={(event) => { event.preventDefault(); dismiss(); }}
+      onCancel={(event) => { if (event.target === event.currentTarget) { event.preventDefault(); dismiss(); } }}
       onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
       <div className="office-dialog-inner">
         <header className="office-dialog-head">
@@ -148,58 +160,73 @@ export function OfficeWorkDialog({ employee, status, runs, active, blocked, pdfV
           </div>
           <button className="btn btn-ghost office-close" type="button" aria-label="업무 창 닫기" onClick={dismiss}><Icon name="x" /></button>
         </header>
-        <div className="office-actions">
-          <span className="office-state" data-state={shownStatus} role="status">{employeeStatusLabel[shownStatus]}</span>
-          <button className="btn btn-small" aria-pressed={history} onClick={() => setHistory(!history)}>{history ? '업무 보기' : '활동 보기'}</button>
-        </div>
-        {relevant.length > 1 && (
-          <label className="office-brief">업무 선택
-            <select value={run?.id} onChange={(event) => setViewing(event.target.value)}>
-              {relevant.map((item) => <option key={item.id} value={item.id}>{runTitle(item)} · {formatTime(item.startedAt)}</option>)}
-            </select>
-          </label>
-        )}
-        {history ? (
-          <ol className="office-activity">
-            {run?.events.length ? [...run.events].reverse().map((event, index) => (
-              <li key={run.events.length - index}><strong>{employees.find((item) => item.id === event.owner)?.name}</strong>
-                <time dateTime={new Date(event.at).toISOString()}>{formatTime(event.at)}</time><p>{event.text}</p></li>
-            )) : <li className="office-muted">아직 활동 기록이 없어요.</li>}
-          </ol>
+        {productId ? (
+          <div className="office-project-detail">
+            <div className="office-project-nav">
+              <button ref={backToList} type="button" className="btn btn-small" onClick={() => setProductId(null)}><Icon name="back" size={16} /> 업무 목록</button>
+              <Link className="btn btn-small btn-ghost" to={`/studio/${encodeURIComponent(productId)}`}>전체 작업실 화면</Link>
+            </div>
+            <StudioProductPage embeddedId={productId} />
+          </div>
         ) : <>
-          {task && <section className="office-desk-section"><h3>{task}</h3><p>{run?.instruction}</p></section>}
-          {employee.id === 'materials' && <PdfDesk values={pdfValues} reading={pdfReading} onFill={onPdfFill} onReadingChange={onPdfReading} />}
-          {employee.id === 'research' && <section className="office-desk-section" aria-label="실제 Glowif 작업">
-            {search && <>
-              <button type="button" className="btn btn-primary" disabled={startingSearch || search.status === 'running'} onClick={onSearch}>지금 공개 후기 검색</button>
-              {search.message && <p role="status">{search.message}</p>}
-              {search.draft_id && <Link className="btn" to={`/studio/${encodeURIComponent(search.draft_id)}`}>검색으로 만든 구성안 검토</Link>}
-            </>}
-            {searchError && <p role="alert">{searchError}</p>}
-            <Link className="btn btn-ghost" to="/glowif">실제 Glowif 작업실 열기</Link>
-          </section>}
-          {source && <>
-            {run && run.step > 0 && <section className="office-desk-section">
-              <h3>{source === 'pdf' ? '모의 PDF 추출 결과' : '모의 후기 조사 결과'}</h3>
-              <p>{source === 'pdf' ? '젤 타입과 아침 사용 방법을 추출했어요.' : '메이크업을 시작할 때 선크림 제형이 밀리는 상황을 찾았어요.'}</p>
-              <button className="btn" onClick={() => open('compliance')}>표현·근거 검토 보기</button>
-            </section>}
-            <SourceTools key={source} source={source} disabled={blocked} launch={(...args) => { setViewing(''); launch(...args); }} />
-          </>}
-          {employee.id === 'compliance' && <ReviewPanel run={run} decide={decide} canDecide={run?.id === active?.id} open={open} />}
-          {employee.id === 'production' && (
-            <section className="office-desk-section" aria-label="결과물">
-              {run?.status === 'done' ? <>
-                <h3>카드뉴스 5장 구성안 예시</h3>
-                <ol className="office-card-list">{sampleCards[run.source].map((copy) => <li key={copy}>{copy}</li>)}</ol>
-                <div className="office-actions">
-                  <button type="button" className="btn" onClick={() => open('materials')}>다음 PDF 업무</button>
-                  <button type="button" className="btn" onClick={() => open('research')}>다음 Glowif 업무</button>
-                </div>
-              </> : <p className="office-muted">검토를 마친 업무의 구성안이 여기에 표시돼요.</p>}
-              <Link className="btn" to={run?.source === 'glowif' ? '/glowif' : '/studio'}>기존 작업실 열기</Link>
-            </section>
+          {showDeskStatus && <div className="office-actions">
+            <span className="office-state" data-state={shownStatus} role="status">{employeeStatusLabel[shownStatus]}</span>
+            {run && <button className="btn btn-small" aria-pressed={history} onClick={() => setHistory(!history)}>{history ? '업무 보기' : '활동 보기'}</button>}
+          </div>}
+          {relevant.length > 1 && (
+            <label className="office-brief">업무 선택
+              <select value={run?.id} onChange={(event) => setViewing(event.target.value)}>
+                {relevant.map((item) => <option key={item.id} value={item.id}>{runTitle(item)} · {formatTime(item.startedAt)}</option>)}
+              </select>
+            </label>
           )}
+          {history ? (
+            <ol className="office-activity">
+              {run?.events.length ? [...run.events].reverse().map((event, index) => (
+                <li key={run.events.length - index}><strong>{employees.find((item) => item.id === event.owner)?.name}</strong>
+                  <time dateTime={new Date(event.at).toISOString()}>{formatTime(event.at)}</time><p>{event.text}</p></li>
+              )) : <li className="office-muted">아직 활동 기록이 없어요.</li>}
+            </ol>
+          ) : <>
+            {employee.id === 'materials' && <PdfDesk values={pdfValues} reading={pdfReading} onFill={onPdfFill} onReadingChange={onPdfReading} />}
+            {employee.id === 'research' && <section className="office-desk-section" aria-label="실제 Glowif 작업">
+              {search && <>
+                <button type="button" className="btn btn-primary" disabled={startingSearch || search.status === 'running'} onClick={onSearch}>지금 공개 후기 검색</button>
+                {search.message && <p role="status">{search.message}</p>}
+                {search.draft_id && <Link className="btn" to={`/studio/${encodeURIComponent(search.draft_id)}`} onClick={(event) => {
+                  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  openProduct(search.draft_id!);
+                }}>검색으로 만든 구성안 검토</Link>}
+              </>}
+              {searchError && <p role="alert">{searchError}</p>}
+              <Link className="btn btn-ghost" to="/glowif">실제 Glowif 작업실 열기</Link>
+            </section>}
+            {studio && employee.id !== 'materials' && <OfficeProductList desk={employee.id} open={openProduct} />}
+            {task && <section className="office-desk-section"><p className="office-muted">모의 업무</p><h3>{task}</h3><p>{run?.instruction}</p></section>}
+            {source && <>
+              {run && run.step > 0 && <section className="office-desk-section">
+                <h3>{source === 'pdf' ? '모의 PDF 추출 결과' : '모의 후기 조사 결과'}</h3>
+                <p>{source === 'pdf' ? '젤 타입과 아침 사용 방법을 추출했어요.' : '메이크업을 시작할 때 선크림 제형이 밀리는 상황을 찾았어요.'}</p>
+                <button className="btn" onClick={() => open('compliance')}>표현·근거 검토 보기</button>
+              </section>}
+              <SourceTools key={source} source={source} disabled={blocked} launch={(...args) => { setViewing(''); launch(...args); }} />
+            </>}
+            {employee.id === 'compliance' && (run || !studio) && <ReviewPanel run={run} decide={decide} canDecide={run?.id === active?.id} open={open} />}
+            {employee.id === 'production' && (
+              <section className="office-desk-section" aria-label="결과물">
+                {run?.status === 'done' ? <>
+                  <h3>카드뉴스 5장 구성안 예시</h3>
+                  <ol className="office-card-list">{sampleCards[run.source].map((copy) => <li key={copy}>{copy}</li>)}</ol>
+                  <div className="office-actions">
+                    <button type="button" className="btn" onClick={() => open('materials')}>다음 PDF 업무</button>
+                    <button type="button" className="btn" onClick={() => open('research')}>다음 Glowif 업무</button>
+                  </div>
+                </> : !studio && <p className="office-muted">검토를 마친 모의 업무의 구성안이 여기에 표시돼요.</p>}
+                <Link className="btn" to={run?.source === 'glowif' ? '/glowif' : '/studio'}>기존 작업실 열기</Link>
+              </section>
+            )}
+          </>}
         </>}
       </div>
     </dialog>
