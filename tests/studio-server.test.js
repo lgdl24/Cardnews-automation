@@ -84,14 +84,41 @@ function request(socketPath, route, { method = 'GET', host = 'studio.example.com
       const chunks = [];
       res.on('data', (data) => chunks.push(data));
       res.on('end', () => {
-        const text = Buffer.concat(chunks).toString();
-        resolve({ status: res.statusCode, data: res.headers['content-type']?.includes('json') ? JSON.parse(text) : text });
+        const bytes = Buffer.concat(chunks);
+        const text = bytes.toString();
+        resolve({ status: res.statusCode, headers: res.headers, bytes,
+          data: res.headers['content-type']?.includes('json') ? JSON.parse(text) : text });
       });
     });
     req.on('error', reject);
     req.end(body && JSON.stringify(body));
   });
 }
+
+test('배포 웹은 오피스 GLB 모델을 내려줘요 (#148)', async (t) => {
+  const root = scratch(t);
+  const dist = path.join(root, 'dist');
+  const assets = path.join(dist, 'assets');
+  fs.mkdirSync(assets, { recursive: true });
+  const model = fs.readFileSync(path.join(__dirname, '../web/src/screens/office/assets/chair.glb'));
+  fs.writeFileSync(path.join(assets, 'chair-sample.glb'), model);
+  fs.writeFileSync(path.join(assets, 'blocked.txt'), '공개 파일 유형에서 제외');
+  const webSocket = path.join(root, 'web.sock');
+  const web = createWebServer({ origin, dist, dataDir: root, productsDir: root });
+  await listen(web, webSocket);
+  t.after(() => new Promise((resolve) => web.close(resolve)));
+
+  const route = '/assets/chair-sample.glb';
+  const downloaded = await request(webSocket, route);
+  assert.equal(downloaded.status, 200);
+  assert.equal(downloaded.headers['content-type'], 'model/gltf-binary');
+  assert.deepEqual(downloaded.bytes, model);
+  const head = await request(webSocket, route, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(Number(head.headers['content-length']), model.length);
+  assert.equal(head.bytes.length, 0);
+  assert.equal((await request(webSocket, '/assets/blocked.txt')).status, 404);
+});
 
 test('배포 웹에서 캡션 작성·확인·캐러셀 게시를 별도 서버에 연결해요', async (t) => {
   const root = scratch(t);
