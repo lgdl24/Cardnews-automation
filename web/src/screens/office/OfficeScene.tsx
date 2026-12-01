@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef } from 'react';
+import { Suspense, useLayoutEffect, useRef } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
-import { OrthographicCamera } from 'three';
+import { ACESFilmicToneMapping, OrthographicCamera } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Desk, StudioBuild } from './OfficeFurnishings';
 import { OfficeCharacter } from './OfficeCharacter';
@@ -56,17 +56,20 @@ export default function OfficeScene({ room, statuses, select, reset, reducedMoti
   const overview = active === undefined;
   return (
     <Canvas orthographic shadows frameloop="demand" dpr={[1, 1.5]} camera={{ near: .1, far: 100 }}
-      fallback={fallback}>
-      <hemisphereLight args={['#f9f1ff', '#a88f86', 1.65]} />
-      <directionalLight castShadow position={[4, 12, 1.5]} color="#ffe6bf" intensity={2.1}
+      gl={{ toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.03 }} fallback={fallback}>
+      <hemisphereLight args={['#fff6ee', '#bd9890', 1.55]} />
+      <directionalLight castShadow position={[-3, 9, 5]} color="#ffefdf" intensity={2.3}
         shadow-mapSize={[1024, 1024]} shadow-camera-left={-11} shadow-camera-right={11}
-        shadow-camera-top={9} shadow-camera-bottom={-9} shadow-normalBias={.035} />
+        shadow-camera-top={9} shadow-camera-bottom={-9} shadow-normalBias={.026} />
+      <directionalLight position={[5, 3, -2]} color="#eaeaff" intensity={.42} />
       <CameraControls reset={reset} overview={overview} />
       <StudioBuild overview={overview} />
       {(active ? [active] : employees).map((employee) => (
         <group key={`${room}-${employee.id}`}>
           <Desk employee={employee} overview={overview} select={() => select(employee.id)} />
-          <OfficeCharacter employee={employee} status={statuses[employee.id]} overview={overview} select={() => select(employee.id)} reducedMotion={reducedMotion} />
+          <Suspense fallback={null}>
+            <OfficeCharacter employee={employee} status={statuses[employee.id]} overview={overview} select={() => select(employee.id)} reducedMotion={reducedMotion} />
+          </Suspense>
         </group>
       ))}
     </Canvas>

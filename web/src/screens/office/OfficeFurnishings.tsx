@@ -1,14 +1,16 @@
-import { useEffect, useMemo } from 'react';
+import { Suspense, useEffect, useMemo } from 'react';
 import { extend } from '@react-three/fiber';
-import { CanvasTexture, SRGBColorSpace } from 'three';
+import { CanvasTexture, ExtrudeGeometry, Shape, SRGBColorSpace } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import chairUrl from './assets/chair.glb?url';
+import plantUrl from './assets/plant.glb?url';
+import { deskSeat, fitOfficeAsset, useOfficeAsset } from './office-assets';
 import type { Employee } from './office-model';
 
 type Vec = [number, number, number];
 const Rounded = extend(RoundedBoxGeometry);
 const cream = '#f4eddf';
 const oak = '#c5a07c';
-const lilac = '#b7a8cf';
 const ink = '#423645';
 
 export function Box({ at, size, color, bevel = .035, angle, cast = true }: {
@@ -87,18 +89,21 @@ function OakFloor({ width, depth }: { width: number; depth: number }) {
   );
 }
 
-export function Plant({ x, z, size = 1 }: { x: number; z: number; size?: number }) {
+function Decor({ url, at, height, turn = 0 }: { url: string; at: Vec; height: number; turn?: number }) {
+  const { scene } = useOfficeAsset(url);
+  const decor = useMemo(() => {
+    const model = scene.clone(true);
+    return { model, ...fitOfficeAsset(model, height) };
+  }, [scene, height]);
   return (
-    <group position={[x, 0, z]} scale={size}>
-      <Cylinder at={[0, .20, 0]} top={.29} bottom={.19} height={.4} color="#d8c1aa" />
-      <Cylinder at={[0, .39, 0]} top={.274} bottom={.274} height={.03} color="#8c735f" />
-      <Cylinder at={[0, .65, 0]} top={.026} bottom={.034} height={.51} color="#6e8266" />
-      {[-.72, -.26, .12, .61, .93].map((angle, i) => (
-        <Oval key={angle} at={[angle * .30, .77 + i % 3 * .15, (i % 2 - .5) * .24]}
-          scale={[.12, .31, .145]} angle={[i % 2 ? .45 : -.3, 0, -angle]} color={i % 2 ? '#637f58' : '#8ba574'} />
-      ))}
+    <group position={at} rotation={[0, turn, 0]} scale={decor.scale}>
+      <group position={decor.offset}><primitive object={decor.model} /></group>
     </group>
   );
+}
+
+function Plant({ x, z, size = 1 }: { x: number; z: number; size?: number }) {
+  return <Suspense fallback={null}><Decor url={plantUrl} at={[x, .009, z]} height={size} /></Suspense>;
 }
 
 function Window({ x, y, z, width }: { x: number; y: number; z: number; width: number }) {
@@ -122,13 +127,10 @@ function Lounge() {
   return (
     <group position={[0, 0, .16]}>
       <Rug at={[0, .022, 0]} width={3.06} depth={3.30} color="#e5d3d8" />
-      <Box at={[0, .37, 1.12]} size={[1.85, .40, .76]} color="#aa95b5" bevel={.15} />
-      <Box at={[0, .70, 1.44]} size={[1.85, .56, .22]} color={lilac} bevel={.14} />
-      {[-.73, .73].map((x) => (
-        <Box key={x} at={[x, .58, 1.09]} size={[.26, .37, .69]} color={lilac} bevel={.10} />
-      ))}
-      <Box at={[0, .59, 1.04]} size={[1.3, .13, .56]} color="#cabbd4" bevel={.06} />
-      <Oval at={[.53, .77, 1.24]} scale={[.18, .17, .10]} angle={[.29, 0, -.14]} color="#f1e2cc" />
+      <Suspense fallback={null}>
+        <Decor url={chairUrl} at={[-.78, .02, .92]} height={.92} turn={2.66} />
+        <Decor url={chairUrl} at={[.78, .02, .92]} height={.92} turn={-2.66} />
+      </Suspense>
       <Cylinder at={[0, .22, -.27]} top={.17} bottom={.25} height={.4} color="#987a69" />
       <Oval at={[0, .46, -.27]} scale={[.65, .073, .47]} color={oak} />
       <Cylinder at={[.17, .53, -.27]} top={.09} bottom={.115} height={.13} color={cream} />
@@ -157,13 +159,13 @@ export function StudioBuild({ overview }: { overview: boolean }) {
       <planeGeometry args={[45, 45]} />
       <shadowMaterial opacity={.19} />
     </mesh>
-    <Box at={[0, -.33, 0]} size={[width + .27, .49, depth + .30]} color="#a38fa4" bevel={.12} />
-    <Box at={[0, -.102, 0]} size={[width + .17, .205, depth + .12]} color="#c7a988" bevel={.045} />
+    <Box at={[0, -.33, 0]} size={[width + .27, .49, depth + .30]} color="#75535d" bevel={.12} />
+    <Box at={[0, -.102, 0]} size={[width + .17, .205, depth + .12]} color="#d2ae94" bevel={.045} />
     <OakFloor width={width} depth={depth} />
-    <Box at={[0, 1.23, -half]} size={[width + .04, 2.45, .22]} color="#ecdfd2" bevel={.058} />
-    <Box at={[-width / 2, .87, -.82]} size={[.19, 1.73, depth - 1.8]} color="#e5d6e9" bevel={.056} />
+    <Box at={[0, 1.23, -half]} size={[width + .04, 2.45, .22]} color="#edddcf" bevel={.058} />
+    <Box at={[-width / 2, .87, -.82]} size={[.19, 1.73, depth - 1.8]} color="#ccb1a6" bevel={.056} />
     <Box at={[0, .105, -half + .145]} size={[width, .21, .08]} color="#bfa994" />
-    <Box at={[-width / 2 + .10, .105, -.82]} size={[.075, .21, depth - 1.8]} color="#bea8bc" />
+    <Box at={[-width / 2 + .10, .105, -.82]} size={[.075, .21, depth - 1.8]} color="#b99b8d" />
     <WallPrint x={-width / 2 + .113} z={overview ? -2.9 : -1.77} color="#d6b3b9" leaf="#899d80" />
     <WallPrint x={-width / 2 + .113} z={overview ? -1.72 : -.74} color="#c5bbd7" leaf="#b88777" />
     {(overview ? [-4.28, 0, 4.28] : [0]).map((x) => (
@@ -239,11 +241,24 @@ function Bottle({ at, color }: { at: Vec; color: string }) {
   );
 }
 
+const photoSweep = new Shape();
+photoSweep.moveTo(-.43, 0);
+photoSweep.lineTo(.16, 0);
+photoSweep.quadraticCurveTo(.37, 0, .37, .22);
+photoSweep.lineTo(.37, .56);
+photoSweep.lineTo(.40, .56);
+photoSweep.lineTo(.40, .22);
+photoSweep.quadraticCurveTo(.40, -.024, .16, -.024);
+photoSweep.lineTo(-.43, -.024);
+photoSweep.closePath();
+const backdrop = new ExtrudeGeometry(photoSweep, { depth: 1.32, bevelEnabled: false, curveSegments: 18 });
+
 function PhotoStage() {
   return (
     <group position={[.35, .95, -.11]}>
-      <Box at={[.10, .014, -.02]} size={[1.30, .025, .80]} color="#e4c8d5" />
-      <Box at={[.10, .27, -.38]} size={[1.29, .56, .065]} color="#e4c8d5" bevel={.065} />
+      <mesh geometry={backdrop} position={[-.56, .022, -.04]} rotation={[0, Math.PI / 2, 0]} castShadow receiveShadow>
+        <meshStandardMaterial color="#c98f8c" roughness={.92} />
+      </mesh>
       <Box at={[.10, .75, -.41]} size={[1.48, .46, .06]} color="#a98893" />
       {['#e9d6da', '#f1dfa9', '#dbd0e7', '#e8c3b8', '#cad9c6'].map((color, index) => (
         <group key={color} position={[(index - 2) * .265 + .10, .75, -.37]}>
@@ -252,9 +267,9 @@ function PhotoStage() {
           <Box at={[0, -.10, .013]} size={[.13, .015, .012]} color="#8f7482" bevel={0} />
         </group>
       ))}
-      <Cylinder at={[.16, .064, .035]} top={.27} bottom={.27} height={.105} color="#f2e4de" />
-      <Bottle at={[.20, .119, .035]} color="#af94b5" />
-      <Bottle at={[-.03, .119, .071]} color="#d4a986" />
+      <Cylinder at={[.16, .086, .035]} top={.27} bottom={.27} height={.105} color="#f2e4de" />
+      <Bottle at={[.20, .142, .035]} color="#8e505d" />
+      <Bottle at={[-.03, .142, .071]} color="#bc8f74" />
       <Box at={[.93, .275, -.13]} size={[.05, .55, .05]} color={ink} />
       <Box at={[.93, .535, -.13]} size={[.13, .31, .32]} angle={[0, -.45, -.41]} color="#6f5e72" />
       <Box at={[.877, .535, -.107]} size={[.10, .25, .26]} angle={[0, -.45, -.41]} color="#fbf0d5" />
@@ -284,15 +299,19 @@ export function Desk({ employee, overview, select }: { employee: Employee; overv
         <Box at={[-.70, 1.327, -.266]} size={[.53, .046, .009]} color={employee.color} bevel={0} />
         <Box at={[-.785, 1.218, -.263]} size={[.20, .103, .009]} color="#c7b7c6" bevel={0} />
         <Box at={[-.61, 1.00, -.31]} size={[.105, .16, .13]} color={ink} />
-        <Box at={[-.51, .944, .28]} size={[.53, .037, .16]} color="#ded4ce" />
+        <Box at={[deskSeat.x, .944, .46]} size={[.53, .037, .16]} color="#ded4ce" />
       </>}
       {employee.id === 'materials' && <Scanner />}
       {employee.id === 'research' && <ReviewBoard />}
       {employee.id === 'compliance' && <Proofs />}
-      {employee.id === 'production' && <PhotoStage />}
-      <Cylinder at={[0, .18, 1.08]} top={.08} bottom={.11} height={.35} color="#725e69" />
-      <Oval at={[0, .37, 1.08]} scale={[.35, .095, .31]} color="#91819e" />
-      <Box at={[0, .64, 1.36]} size={[.62, .50, .14]} color="#a897b0" bevel={.065} />
+      {employee.id === 'production' && <>
+        <PhotoStage />
+        <Box at={[deskSeat.x, .948, .43]} size={[.62, .039, .35]} color="#5e454c" />
+        <Box at={[deskSeat.x, .974, .42]} size={[.48, .01, .25]} color="#ead9d1" />
+      </>}
+      <Cylinder at={[deskSeat.x, .19, deskSeat.z]} top={.075} bottom={.14} height={.38} color="#725e69" />
+      <Oval at={[deskSeat.x, .41, deskSeat.z]} scale={[.33, .064, .31]} color="#8c706f" />
+      <Box at={[deskSeat.x, .65, deskSeat.z + .27]} size={[.58, .40, .105]} color="#ab8c89" bevel={.07} />
     </group>
   );
 }
