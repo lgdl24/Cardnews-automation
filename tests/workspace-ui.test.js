@@ -144,9 +144,9 @@ test('office mobile research modal links the existing Glowif search and keeps th
  await capture(page, 'office-mobile-review');
 });
 
-test('office PDF upload previews extraction and prefills the existing product form', async (t) => {
+test('office PDF steps fit on mobile, preview extraction and prefill the existing product form', async (t) => {
  let uploaded;
- const page = await open(t, '/office', { studio: async (route) => {
+ const page = await open(t, '/office', { width: 390, studio: async (route) => {
   const request = route.request();
   const section = new URL(request.url()).pathname;
   if (section.endsWith('/glowif/research')) return route.fulfill({ status: 404, json: { error: 'Unavailable' } });
@@ -157,11 +157,15 @@ test('office PDF upload previews extraction and prefills the existing product fo
  } });
  await office2D(page);
  const materials = await openOfficeDesk(page, '자료 담당', 'materials');
+ assert.equal(await materials.locator('[aria-current="step"]').innerText(), '자료 올리기');
+ await noOverflow(page);
  await materials.locator('input[type=file]').setInputFiles({
   name: 'sample.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n'),
  });
  await materials.getByRole('button', { name: 'Claude에게 PDF 읽어 달라고 하기' }).click();
  await materials.getByText('테스트 젤크림', { exact: true }).waitFor();
+ assert.equal(await materials.locator('[aria-current="step"]').innerText(), '내용 확인');
+ await noOverflow(page);
  assert.equal(uploaded.files[0].name, 'sample.pdf');
  await materials.getByRole('link', { name: '추출한 정보로 새 제작' }).click();
  await page.getByRole('textbox', { name: /제품명/ }).waitFor();

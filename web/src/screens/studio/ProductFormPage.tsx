@@ -393,16 +393,23 @@ export function MaterialsFill({ fields, onFill, onAddImages, onReadingChange, re
     }
   };
   const sec = started ? Math.round((now - started) / 1000) : 0;
+  const emptyPdf = pdfOnly && result && fields.every(({ key }) => {
+    const value = result.values[key];
+    return !(Array.isArray(value) ? value.join('') : value)?.trim();
+  });
   return (
-    <section className="materials-fill" aria-labelledby={titleId}>
+    <section className={pdfOnly ? 'materials-fill materials-pdf' : 'materials-fill'} aria-labelledby={titleId}>
       <div>
         <h2 id={titleId} className="panel-title">{pdfOnly ? '제품 PDF 올리기' : <>자료로 채우기 <em className="opt">선택</em></>}</h2>
-        {pdfOnly ? <p className="field-guide">Claude가 PDF에서 제품 정보를 찾아요. 추출 내용을 확인한 뒤 새 제작으로 넘길 수 있어요.</p>
+        {pdfOnly ? <p className="field-guide">제품 소개 PDF를 선택하면 Claude가 제품 정보를 찾아요.</p>
           : <p className="field-guide">제품 소개 PDF·이미지·글을 올리면 Claude가 읽고 '제품 정보' 칸을 채워요. 자료에 적힌 문장만 옮기고, 없는 내용은 비워 둬요. <strong>채워진 내용은 원문과 대조해 확인한 뒤 저장해 주세요.</strong></p>}
       </div>
       <label className="btn file-btn">
-        <span><Icon name="doc" size={18} /> {files?.length ? [...files].map((f) => f.name).join(', ') : pdfOnly ? 'PDF 고르기' : '자료 고르기'}</span>
-        <span className="muted">{pdfOnly ? 'PDF' : 'PDF·PNG·JPG·TXT·MD'}, 파일당 20MB</span>
+        {pdfOnly ? <>
+          <span className="materials-pdf-icon"><Icon name="doc" size={23} /></span>
+          <strong>{files?.length ? [...files].map((f) => f.name).join(', ') : 'PDF 고르기'}</strong>
+        </> : <span><Icon name="doc" size={18} /> {files?.length ? [...files].map((f) => f.name).join(', ') : '자료 고르기'}</span>}
+        <span className="muted">{pdfOnly ? 'PDF · 파일당 20MB' : 'PDF·PNG·JPG·TXT·MD, 파일당 20MB'}</span>
         <input type="file" accept={pdfOnly ? '.pdf,application/pdf' : '.pdf,.png,.jpg,.jpeg,.txt,.md,application/pdf,image/png,image/jpeg,text/plain,text/markdown'}
           multiple disabled={busy || readingElsewhere} onChange={(e) => { setFiles(e.target.files); setResult(null); }} />
       </label>
@@ -413,9 +420,10 @@ export function MaterialsFill({ fields, onFill, onAddImages, onReadingChange, re
         {(busy || readingElsewhere) && <span className="muted" role="status">Claude Code가 읽고 있어요. 보통 1~3분 걸려요.</span>}
       </div>
       {error && <p className="notice notice-error" role="alert">{error}</p>}
-      {result && (
+      {result && (!pdfOnly || emptyPdf || result.missing.length > 0 || result.warnings.length > 0) && (
         <div className="notice notice-info" role="status">
-          <p>{pdfOnly ? 'PDF를 읽었어요. 아래에서 추출한 내용을 확인해 주세요.' : '제품 정보 칸을 채웠어요. 원문과 다른 곳이 없는지 확인해 주세요.'}</p>
+          {!pdfOnly && <p>제품 정보 칸을 채웠어요. 원문과 다른 곳이 없는지 확인해 주세요.</p>}
+          {emptyPdf && <p>PDF에서 제작에 쓸 제품 정보를 찾지 못했어요.</p>}
           {result.missing.length > 0 && <p>자료에서 찾지 못한 칸: {result.missing.join(', ')} — 직접 채워 주세요.</p>}
           {result.warnings.map((w) => <p key={w}>[경고] {w}</p>)}
           {imageFiles.length > 0 && files && onAddImages && (

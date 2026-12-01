@@ -2,6 +2,14 @@
 
 프로젝트 개발을 교대할 때 실제 파일·Git 상태와 함께 확인한다. 운영 규칙은 [project-context.md](project-context.md), 카드 제작 상태·승인은 해당 제품 데이터와 제작 로그가 기준이다.
 
+## 현재 작업 — 3D 오피스 첫 디자인 #146 (Codex, 2026-12-01)
+
+- [이슈 #146](https://github.com/lgdl24/Cardnews-automation/issues/146) · [노션 작업](https://app.notion.com/p/4296bcfa1f8a81b1b193d791cdb5ebf0). `feat/146-office-design`은 오피스 [PR #145](https://github.com/lgdl24/Cardnews-automation/pull/145)의 `49af93e` 위에서 검토해요.
+- 실제 3D 장면에 오크 바닥, 아이보리 벽과 창, 라벤더 가구, 햇빛 그림자를 넣었어요. 스캐너, 후기 보드, 검토 문서, 제품 촬영대와 카드 시안으로 업무 공간을 구분해요. 기본 모델은 `OfficeFurnishings.tsx`에서 만들고, 좁은 화면에서는 카메라 여백을 더 줘요.
+- PDF 모달은 자료 올리기 → 내용 확인 → 새 제작을 보여줘요. 기존 PDF 추출 API와 새 제작 양식에 연결하고, 실제 요청 없이 모의 응답으로 미리보기와 연결을 검증했어요.
+- 기본 291개·웹 화면 39개 검사와 웹 빌드·배포 전 점검 통과예요. 데스크톱 실제 3D 장면에서 캐릭터 클릭, PDF 모달과 390px 터치 공간 전환을 확인했어요.
+- 디자인용 로컬 미리보기는 `http://127.0.0.1:5200/office`예요. 첫 시안 검토 뒤 캐릭터·가구의 마감과 UI 시안을 확정해요.
+
 ## 현재 작업 — 3D AI 오피스 #144 (Codex, 2026-12-01)
 
 - [이슈 #144](https://github.com/lgdl24/Cardnews-automation/issues/144) · [PR #145](https://github.com/lgdl24/Cardnews-automation/pull/145) · [노션 작업](https://app.notion.com/p/4296bcfa1f8a819f8197c476b5118dbb). `feat/144-ai-office`, 시작점 `ef8236b`. 기존 앱 메뉴에서 `/office`를 열어요.
@@ -17,6 +25,7 @@
 
 | 날짜 | 도구 | 이슈·브랜치 | 바뀐 점 |
 |---|---|---|---|
+| 2026-12-01 | Codex | #146 · `feat/146-office-design` | 오피스 첫 디자인에 햇빛과 우드·라벤더, 업무별 가구를 적용했어요. PDF 모달에서 추출 결과 확인과 새 제작 단계가 구분돼요. |
 | 2026-12-01 | Codex | #144 · [PR #145](https://github.com/lgdl24/Cardnews-automation/pull/145) | `/office`에서 하단 바로 3D 업무 공간을 이동해요. 캐릭터 모달에서 실제 PDF 추출·Glowif 검색을 연결하고 검토와 결과를 체험해요. |
 | 2026-11-24 | Claude | #138 · `fix/138-ig-media-group` | **KT 인스타 게시 이미지 403**: `ig-fixed-media.js`가 `fs.copyFile`로 JPEG를 공개 폴더(`ig-media`, cardnews-media)에 복사하면 제품 폴더 그룹(cardnews-data)이 따라와 웹 게이트웨이가 못 읽음 → "고정 공개 주소에서 게시 이미지를 읽지 못했어요". 새 파일로 쓰고 `inheritGroup`으로 폴더 그룹을 따르게 함 |
 | 2026-11-24 | Claude | #136 · `fix/136-export-publish-perms` | **KT 내보내기·인스타 게시**: ① 웹 데이터 `project.schema.json`의 template이 기본 템플릿만 받아 브랜드 무드 `question`(#114) 카드가 있으면 "스키마 검사 실패" → 디자인 묶음 전용 템플릿 허용·이름표 추가, `templates.json`과 어긋나면 테스트 실패. ② Node `copyFileSync`·`cpSync`·`renameSync`가 임시 폴더(cardnews-web) 그룹을 가져와 제품 폴더 그룹 상속(cardnews-data)이 무시 → 게시 서비스가 `cards.json`을 못 읽어 "카드 데이터가 없어요". `common.inheritGroup`으로 작업 반영·AI 카드·AI 배경·Glowif 뒤 폴더 그룹으로 맞춤. 서버 기존 파일은 `chgrp -R cardnews-data`로 바로잡음 |
@@ -26,7 +35,6 @@
 | 2026-11-24 | Codex | #127 · `feat/127-glowif-review-drafts` | **Glowif 첫 제작 흐름**. 로컬 AI-Hub ZIP 집계 → 가상 제품 누끼·v2 구성안 → Glowif 목록 → 기존 구성안 승인·문구 검증·GPT 5장 디자인·최종 검토를 연결했어요. [실행과 검토 방법](glowif.md) |
 | 2026-11-24 | Claude | #125 · `fix/125-friendly-failures` | **웹 구성안이 입력 확인에서 항상 멈추던 문제**: `package.json`의 게시 전 점검 이름 `precheck`를 npm이 `npm run check` 앞에 자동 실행(제품ID 없이 실패) → **`npm run publish-check`로 이름 변경**, `pre·post` 이름 충돌 검사 추가(`tests/job-runner.test.js`). **실패 안내를 쉬운 말로**: `web/src/studio/status.ts`의 `failureGuide`(오류 코드+Claude 글 → 입력/카드/다시/기다림/관리자), 고칠 곳 목록(입력 칸 이름을 누르면 `/studio/<id>/edit?field=<칸>`으로 이동·표시, 카드 번호·칸), 원문·오류 코드는 「자세한 기록」에 접고 복사. 입력 확인·검증·카드별 문제·제작 기록의 오류 코드도 우리말 꼬리표. 인스타 오류 안내(`explain`)도 할 일 먼저·관리자 단서는 괄호 |
 | 2026-11-24 | Claude | #123 · `feat/123-deploy-mail` | **배포 실패 메일 알림**: CI 실패·빌드 실패·되돌림·되돌린 뒤 이상 때 `ops/kt/deploy/notify.py`가 Resend HTTPS API로 메일(KT는 메일 포트 막힘). 설정 `/etc/cardnews/notify.env`(root 600, `RESEND_API_KEY`·`NOTIFY_EMAIL`), 없으면 알림 없이 배포. 시험 `cardnews-deploy.sh --test-notify`. 운영 안내 「실패 메일 알림」 |
-| 2026-11-24 | Claude | #120 · `feat/120-ci-cd` | **CI/CD**: GitHub Actions `CI`(PR·main, `npm test`·웹 빌드·`test:web`, 읽기 권한만)를 main 필수 검사로. KT는 `cardnews-deploy.timer`가 5분마다 main을 가져와 CI 성공 커밋만 배포 — 작업·게시·30분 안 예약이 있으면 미룸, 권한 없는 `cardnews-build`가 `/opt/cardnews/releases/<커밋>`에 빌드, `/opt/cardnews/app` 연결 전환, 정상 응답 없으면 자동 되돌리기. 작업실 하단에 배포 버전 표시(`CARDNEWS_DEPLOY_STATUS_FILE`). **main 병합 = 5~10분 뒤 KT 반영**. 운영 안내 「자동 배포」 |
 
 ## 현재 작업 — Glowif 리뷰 기반 제작 #127 (Codex, 2026-11-24)
 

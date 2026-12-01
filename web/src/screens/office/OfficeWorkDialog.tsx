@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../../components/Icon';
 import { useStudioStatus } from '../../studio/api';
@@ -40,18 +40,30 @@ function PdfDesk({ values, reading, onFill, onReadingChange }: {
   values: PdfValues | null; reading: boolean; onFill: (values: PdfValues) => void; onReadingChange: (reading: boolean) => void;
 }) {
   const { status } = useStudioStatus();
+  const entries = Object.entries(values ?? {});
+  const ready = entries.length > 0;
   return (
-    <section className="office-desk-section" aria-label="실제 PDF 작업">
+    <section className="office-desk-section office-pdf-desk" data-result={ready} aria-label="실제 PDF 작업">
+      <ol className="office-pdf-steps" aria-label="PDF 제작 단계">
+        <li data-complete={ready} aria-current={ready ? undefined : 'step'}><Icon name={ready ? 'check' : 'doc'} size={16} />자료 올리기</li>
+        <li aria-current={ready ? 'step' : undefined}><Icon name="search" size={16} />내용 확인</li>
+        <li><Icon name="studio" size={16} />새 제작</li>
+      </ol>
       {status ? <MaterialsFill fields={status.form.groups.flatMap((group) => group.fields)} onFill={onFill}
         onReadingChange={onReadingChange} readingElsewhere={reading} pdfOnly />
         : <p className="office-muted">{status === undefined ? '작업실 연결을 확인하고 있어요.' : '실제 PDF를 읽으려면 제작 작업실이 켜져 있어야 해요.'}</p>}
-      {values && Object.keys(values).length > 0 && <>
-        <h3>PDF 추출 결과</h3>
+      {ready && <div className="office-pdf-result">
+        <div className="office-pdf-result-title">
+          <span><Icon name="check" size={19} /></span>
+          <div><h3>PDF 추출 결과</h3><p>원문과 대조한 뒤 새 제작에 사용해요.</p></div>
+        </div>
         <dl className="office-review-list">
-          {Object.entries(values).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
+          {entries.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
         </dl>
-        <Link className="btn btn-primary" to="/studio/new" state={{ officePdfValues: values }}>추출한 정보로 새 제작</Link>
-      </>}
+        <Link className="btn btn-primary" to="/studio/new" state={{ officePdfValues: values }}>
+          <Icon name="studio" size={17} /> 추출한 정보로 새 제작
+        </Link>
+      </div>}
     </section>
   );
 }
@@ -124,12 +136,16 @@ export function OfficeWorkDialog({ employee, status, runs, active, blocked, pdfV
   }
 
   return (
-    <dialog ref={dialog} className="office-dialog" aria-labelledby={title}
+    <dialog ref={dialog} className="office-dialog" data-workspace={employee.id} aria-labelledby={title}
+      style={{ '--employee-color': employee.color } as CSSProperties}
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
       onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
       <div className="office-dialog-inner">
         <header className="office-dialog-head">
-          <div><p>{employee.model}</p><h2 id={title}>{employee.name}</h2></div>
+          <div className="office-dialog-identity">
+            <span className="office-dialog-role-icon"><Icon name={employee.icon} size={24} /></span>
+            <div><p>{employee.model}</p><h2 id={title}>{employee.name}</h2></div>
+          </div>
           <button className="btn btn-ghost office-close" type="button" aria-label="업무 창 닫기" onClick={dismiss}><Icon name="x" /></button>
         </header>
         <div className="office-actions">
