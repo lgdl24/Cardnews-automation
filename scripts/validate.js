@@ -11,6 +11,7 @@ const {
 const { computeQuality, formatQuality, findCautions } = require('./lib/metrics');
 const { appendEvent, resultFields, shouldLog } = require('./lib/events');
 const { BRAND_DESIGN, checkBrandMood } = require('./lib/brand');
+const { officePreviewOf } = require('./lib/office-preview');
 const { glowifInfo, glowifRules } = require('./lib/glowif-product');
 
 const STAGES = ['plan', 'copy', 'approved'];
@@ -110,6 +111,8 @@ function validate(productId) {
   };
 
   // ── analysis
+  const officePdf = officePreviewOf(paths.product(productId))?.pdf === true;
+  const noUsage = officePdf && input && !input.info['사용 방법'];
   const a = data.analysis;
   if (!a || typeof a !== 'object') {
     report.error('SCHEMA_ERROR', 'analysis', '자료 분석 결과가 없어요');
@@ -117,9 +120,12 @@ function validate(productId) {
     if (!isNonEmptyString(a.core_message)) report.error('SCHEMA_ERROR', 'analysis.core_message', '핵심 메시지가 비어 있어요');
     checkEvidence(a.core_evidence, 'analysis.core_evidence', true);
     for (const key of ['features', 'usage']) {
-      if (!Array.isArray(a[key]) || a[key].length === 0) {
+      if (!Array.isArray(a[key]) || (a[key].length === 0 && !(noUsage && key === 'usage'))) {
         report.error('SCHEMA_ERROR', `analysis.${key}`, '1개 이상 필요해요');
         continue;
+      }
+      if (noUsage && key === 'usage' && a[key].length) {
+        report.error('EVIDENCE_ERROR', 'analysis.usage', '원문에 사용 방법이 없어 비워야 해요');
       }
       a[key].forEach((item, i) => checkEvidence(item.evidence, `analysis.${key}[${i}]`, true));
     }
@@ -157,10 +163,12 @@ function validate(productId) {
     });
   };
 
+  const officeHeadlines = new Set();
   data.cards.forEach((card, idx) => {
     const where = `${idx + 1}번 카드`;
     if (card.no !== idx + 1) report.error('SCHEMA_ERROR', `${where}.no`, `번호가 ${idx + 1}이어야 해요 (현재: ${card.no})`);
     if (!ROLES.includes(card.role)) report.error('SCHEMA_ERROR', `${where}.role`, `${ROLES.join(' / ')} 중 하나여야 해요`);
+    if (noUsage && card.role === 'usage') report.error('EVIDENCE_ERROR', `${where}.role`, '사용 방법이 없는 PDF는 원문에 있는 정보로 카드를 구성해요');
     if (!isNonEmptyString(card.intent)) report.error('SCHEMA_ERROR', `${where}.intent`, '구성안 설명이 비어 있어요');
 
     const tpl = templates[card.template];
@@ -190,6 +198,14 @@ function validate(productId) {
     if (!copy || typeof copy !== 'object') {
       report.error('SCHEMA_ERROR', `${where}.copy`, '문구가 없어요');
       return;
+    }
+    if (officePdf && idx > 0 && idx < data.cards.length - 1) {
+      const headline = typeof copy.title === 'string' ? copy.title.toLowerCase().replace(/[\s·,:!?]/g, '') : '';
+      const editorialLabel = /^(?:전면(?:에적힌|표기된|의)?제품명|한눈에보는제품정보|제품(?:정보|명|소개|상세)|패키지정보|사용방법안내)$/;
+      if (editorialLabel.test(headline) || (headline && officeHeadlines.has(headline))) {
+        report.error('SCHEMA_ERROR', `${where}.copy.title`, '항목 이름을 쓰거나 제목을 반복하지 말고, 자료의 구체적인 특징을 제목으로 써 주세요');
+      }
+      if (headline) officeHeadlines.add(headline);
     }
     for (const [field, rule] of Object.entries(tpl.fields)) {
       const v = copy[field];

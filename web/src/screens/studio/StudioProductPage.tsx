@@ -45,7 +45,7 @@ function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: Revis
   const index = useIndex();
   const labels = index.status === 'ready' ? index.data.labels : undefined;
   const { data, error, refresh, setData } = usePolling(
-    () => studioFetch<ProductDetail>(`/products/${id}`),
+    () => studioFetch<ProductDetail>(`/products/${encodeURIComponent(id)}`),
     [id],
     (d) => (d && (d.actions.running || d.ai_card?.running || d.ai_bg?.running || d.figma?.push?.running) ? 2000 : null),
   );
@@ -75,7 +75,9 @@ function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: Revis
       else if (r.id) setData(r as ProductDetail);
       refresh();
       // 작업을 시작·예약한 요청이면 진행 상태가 보이는 맨 위로 (검토하던 위치에 머물면 진행이 안 보임)
-      if (/\/(jobs|approve|revisions|render)$/.test(path) && method === 'POST') window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      if (/\/(jobs|approve|revisions|render)$/.test(path) && method === 'POST') {
+        window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      }
       return true;
     } catch (e) {
       setActionError((e as Error).message);
@@ -119,7 +121,19 @@ function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: Revis
         <span className={`pill pill-${ws.tone}`}>{ws.label}</span>
       </header>
 
-      {p.glowif && <p className="notice notice-info"><Link to="/glowif">Glowif</Link> · {p.glowif.label} · AI-Hub 리뷰 {p.glowif.reviews.toLocaleString('ko-KR')}건, 상품명 {p.glowif.products.toLocaleString('ko-KR')}개에서 관련 표현을 찾았어요.</p>}
+      {p.glowif && <p className="notice notice-info"><Link to="/glowif">Glowif</Link> · {p.glowif.label} · {p.glowif.source === 'editorial-concept'
+        ? '가상 기획으로 만든 제품이에요.'
+        : `${p.glowif.source === 'web-search' ? '공개 후기' : 'AI-Hub 리뷰'} ${p.glowif.reviews.toLocaleString('ko-KR')}건, 상품명 ${p.glowif.products.toLocaleString('ko-KR')}개에서 관련 표현을 찾았어요.`}</p>}
+      {!!p.glowif?.evidence?.length && (
+        <details className="fold">
+          <summary>후기 출처 확인</summary>
+          <ul className="fold-body">
+            {p.glowif.evidence.map(({ url, date }) => (
+              <li key={url}><a href={url} target="_blank" rel="noreferrer">{new URL(url).hostname} · {date}</a></li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <Stepper states={steps} />
 
@@ -1134,7 +1148,7 @@ function EventLog({ events, labels }: { events: ProductDetail['events']; labels?
           <li key={i} className={e.ok === false ? 'is-fail' : undefined}>
             <span className="muted num">{formatDateTime(e.ts)}</span>
             <span>
-              {EVENT_TEXT[e.event] ?? e.event}
+              {e.event === 'plan_approved' && e.approved_by === 'automation' ? '오피스 구성안 자동 확인' : EVENT_TEXT[e.event] ?? e.event}
               {e.kind ? ` · ${JOB_LABEL[e.kind]}` : ''}
               {e.check ? ` · ${e.check === 'layout' ? '레이아웃' : '데이터'}` : ''}
               {e.ok === false ? ` · 실패${e.error_code ? ` (${errorShort(e.error_code)})` : ''}${e.error_codes?.length ? ` (${e.error_codes.map(errorShort).join(', ')})` : ''}` : e.ok ? ' · 통과' : ''}

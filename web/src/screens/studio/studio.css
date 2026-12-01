@@ -1,5 +1,58 @@
 /* 작업실 (웹 모드 · 로컬 실행) — S1 목록 · S2 입력 · S3 제작 진행. 토큰은 styles/global.css */
 
+.glowif-research { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:14px; padding:18px; margin-block:4px 14px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); }
+.glowif-research-copy { min-width:0; }
+.glowif-research-copy p { margin:6px 0 0; }
+.glowif-research-copy a { display:inline-flex; align-items:center; gap:6px; margin-top:8px; }
+.glowif-history {
+  --history-ink: var(--text); --history-muted: var(--text-2); --history-line: var(--line);
+  --history-base: var(--surface); --history-card: var(--surface-2); --history-hover: var(--surface-3, var(--surface));
+  --history-link: var(--accent-strong);
+  min-width: 0; margin-top: 10px; border-radius: 12px; border: 1px solid var(--history-line);
+  background: var(--history-base); color: var(--history-ink); overflow-wrap: anywhere;
+}
+.glowif-history > summary {
+  display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; padding: 11px 12px;
+  border-radius: 11px; color: var(--history-ink); font-weight: 650;
+}
+.glowif-history > summary::-webkit-details-marker { display: none; }
+.glowif-history > summary:hover, .glowif-history > summary:focus-visible { color: var(--history-ink); background: var(--history-hover); }
+.glowif-history > summary svg:first-child { color: var(--history-link); }
+.glowif-history > summary svg:last-child { margin-inline-start: auto; color: var(--history-muted); }
+.glowif-history[open] > summary svg:last-child { rotate: 180deg; }
+.glowif-history-body { padding: 0 10px 10px; font-size: .875rem; }
+.glowif-run-list, .glowif-findings, .glowif-history-products { list-style: none; padding: 0; margin: 0; }
+.glowif-run-list, .glowif-findings, .glowif-history-products { display: grid; gap: 7px; }
+.glowif-run-card {
+  width: 100%; display: grid; gap: 4px; text-align: left; padding: 10px; line-height: 1.42;
+  border: 1px solid var(--history-line); border-radius: 10px; background: var(--history-card); color: var(--history-ink);
+}
+.glowif-run-card:hover, .glowif-run-card:focus-visible, .glowif-history-back:hover {
+  border-color: var(--history-link); background: var(--history-hover); color: var(--history-ink);
+}
+.glowif-run-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.glowif-run-top svg { flex: none; color: var(--history-link); }
+.glowif-history-meta { color: var(--history-muted); font-size: .77rem; }
+.glowif-run-overview { margin-top: 2px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.glowif-run-detail { display: grid; gap: 11px; }
+.glowif-run-detail h3, .glowif-run-detail h4, .glowif-run-detail p { margin: 0; }
+.glowif-run-detail h3 { margin-bottom: 2px; font-size: 1.05rem; }
+.glowif-history-back {
+  justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px;
+  border-radius: 7px; border: 1px solid var(--history-line); background: var(--history-card); color: var(--history-ink);
+}
+.glowif-history-section { display: grid; gap: 5px; padding-top: 9px; border-top: 1px solid var(--history-line); }
+.glowif-history-section h4 { font-size: .875rem; }
+.glowif-findings > li { display: grid; gap: 3px; padding: 9px; border-radius: 8px; background: var(--history-card); }
+.glowif-history :is(.glowif-findings, .glowif-history-products) a {
+  display: inline-flex; align-items: center; gap: 4px; margin: 0; color: var(--history-link); text-decoration: underline;
+}
+.glowif-history a svg { flex: none; }
+.glowif-history-product { color: var(--history-link); }
+.glowif-history-queries { padding-top: 7px; border-top: 1px solid var(--history-line); }
+.glowif-history-queries > summary { cursor: pointer; color: var(--history-muted); }
+.glowif-history-queries ul { margin: 4px 0 0; padding-inline-start: 18px; color: var(--history-muted); }
+
 .claude-ready { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin: -8px 0 4px; }
 .claude-status { display: flex; align-items: flex-start; gap: 8px; }
 .claude-status svg { flex: none; margin-top: 2px; }

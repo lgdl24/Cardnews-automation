@@ -94,16 +94,16 @@ test('Glowif 매일 실행(#129): 남은 주제가 없으면 이미지 생성 �
   const products = path.join(dir, 'products');
   fs.mkdirSync(path.join(products, `glowif-${topics[0].slug}`), { recursive: true });
   const run = (...args) => spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'glowif.js'), zip, ...args], { encoding: 'utf8', env: { ...process.env, CARDNEWS_PRODUCTS_DIR: products, CODEX_BIN: '/nonexistent/codex' } });
-  const done = run('--daily');
+  const done = run('--daily', '--aihub');
   assert.equal(done.status, 0, done.stderr);
   assert.match(done.stdout, /오늘은 새로 만들 주제가 없어요/);
   fs.rmSync(path.join(products, `glowif-${topics[0].slug}`), { recursive: true });
-  const dry = run('--daily', '--dry-run');
+  const dry = run('--daily', '--aihub', '--dry-run');
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stdout, /오늘 만들 주제: 바른 뒤 끈적임/);
   assert.equal(fs.readdirSync(products).length, 0, '미리 보기는 아무것도 만들지 않음');
   assert.match(run('--daily', '--topic', 'sticky-finish').stderr, /함께 쓰지 않아요/);
-  assert.match(run('--dry-run').stderr, /--daily와 함께/);
+  assert.match(run('--dry-run').stderr, /--daily 또는 --web과 함께/);
 });
 
 test('Glowif 문구는 세 주제 모두 검증을 통과하고 부제나 마무리 규칙이 틀리면 막혀요', (t) => {

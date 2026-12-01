@@ -13,14 +13,25 @@ const SRC = 'toneup-sunscreen-r1';
 const FAKE = path.join(__dirname, 'fixtures', 'fake-claude.js');
 const PNG_DIR = path.join(ROOT, 'docs/examples/web-data/projects', SRC, 'png');
 
-async function startServer() {
+async function startServer({ sparsePdf = false, ...studioOptions } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cardnews-studio-'));
   const productsDir = path.join(dir, 'products');
   fs.mkdirSync(productsDir);
   const exportConfigFile = path.join(dir, 'export.json');
   fs.writeFileSync(exportConfigFile, JSON.stringify({ out_dir: path.join(dir, 'web'), projects: [] }));
   const exported = [];
-  process.env.FAKE_CLAUDE_SOURCE = path.join(ROOT, 'products', SRC, 'cards.json');
+  const source = path.join(ROOT, 'products', SRC, 'cards.json');
+  process.env.FAKE_CLAUDE_SOURCE = source;
+  if (sparsePdf) {
+    const cards = JSON.parse(fs.readFileSync(source, 'utf8'));
+    cards.sources = cards.sources.filter((item) => item.section !== '사용 방법');
+    cards.analysis.usage = [];
+    for (const card of cards.cards) card.image = null;
+    Object.assign(cards.cards[1], { template: 'description', copy: { title: '톤업 선크림', items: ['SPF50+ PA++++'] } });
+    Object.assign(cards.cards[3], { role: 'detail', evidence: ['S4'], copy: { title: '핑크 베이지', items: ['핑크 베이지 컬러'] } });
+    process.env.FAKE_CLAUDE_SOURCE = path.join(dir, 'office-cards.json');
+    fs.writeFileSync(process.env.FAKE_CLAUDE_SOURCE, JSON.stringify(cards));
+  }
   process.env.FAKE_CLAUDE_PNG_DIR = PNG_DIR;
   const studio = createStudio({
     productsDir,
@@ -33,6 +44,7 @@ async function startServer() {
       exported.push(id);
       return { ok: true, output: [], excluded: [] };
     },
+    ...studioOptions,
   });
   const server = http.createServer(async (req, res) => {
     if (!(await studio.handle(req, res))) {
@@ -113,6 +125,132 @@ test('입력 저장: Mac 한글 이미지 이름(자모를 푼 NFD)도 완성형
     assert.deepEqual(r.body.input.images.map((i) => i.file), ['제품사진.png']);
     assert.ok(fs.readdirSync(path.join(s.productsDir, 'nfd-name', 'images')).includes('제품사진.png'));
     assert.deepEqual(r.body.check.errors, []);
+  } finally {
+    s.close();
+  }
+});
+
+test('오피스 PDF 자동 제작은 구성안·카드 PNG까지 이어지고 최종 승인은 기다려요', async () => {
+  const s = await startServer();
+  try {
+    const id = 'office-pdf-test';
+    const result = await s.call('POST', '/products', { id, ...formValues(), office_preview: true });
+    assert.equal(result.status, 201);
+    assert.deepEqual(result.body.office_preview, { pdf: true, notice: null });
+    await s.waitIdle();
+    const { body } = await s.call('GET', `/products/${id}`);
+    assert.equal(body.stage, 'copy', JSON.stringify({ job: body.job?.error_code, check: body.check, validation: body.validation, preview: body.office_preview }));
+    assert.equal(body.pngs.length, 5);
+    assert.equal(body.events.find((event) => event.event === 'plan_approved')?.approved_by, 'automation');
+    assert.equal(body.events.some((event) => event.event === 'final_approved'), false);
+    assert.equal(body.actions.can_export, false);
+  } finally {
+    s.close();
+  }
+});
+
+test('오피스는 사용법과 사진 없는 PDF도 원문만으로 5장을 만들어요', async () => {
+  const s = await startServer({ sparsePdf: true });
+  try {
+    const fields = formValues();
+    delete fields.values['사용 방법'];
+    fields.images = [];
+    const id = 'office-pdf-sparse';
+    const { body: started } = await s.call('POST', '/products', { id, ...fields, office_preview: true });
+    assert.equal(started.office_preview.notice, null);
+    await s.waitIdle();
+    const { body: result } = await s.call('GET', `/products/${id}`);
+    assert.equal(result.stage, 'copy', JSON.stringify({ job: result.job?.error_code, validation: result.validation, preview: result.office_preview }));
+    assert.equal(result.pngs.length, 5);
+    assert.deepEqual(result.cards.analysis.usage, []);
+    assert.ok(result.cards.cards.every((card) => card.role !== 'usage' && !card.image));
+    assert.equal(result.office_preview.notice, null);
+
+    const { body: manual } = await s.call('POST', '/products', { id: 'manual-sparse', ...fields });
+    assert.ok(manual.check.errors.some((error) => error.where.includes('사용 방법')));
+    assert.equal(manual.actions.can_plan, false);
+  } finally {
+    s.close();
+  }
+});
+
+test('오피스는 주의 표현을 자동으로 한 번 수정한 뒤 카드 이미지를 공개 대기 상태에 둬요', async () => {
+  const s = await startServer();
+  const previous = process.env.FAKE_CLAUDE_SCENARIO;
+  process.env.FAKE_CLAUDE_SCENARIO = 'office-caution';
+  try {
+    const id = 'office-pdf-caution';
+    await s.call('POST', '/products', { id, ...formValues(), office_preview: true });
+    await s.waitIdle();
+    const { body } = await s.call('GET', `/products/${id}`);
+    assert.equal(body.office_preview.notice, null);
+    assert.equal(body.stage, 'copy');
+    assert.equal(body.pngs.length, 5);
+    assert.equal(body.events.filter((event) => event.event === 'revision_requested').length, 1);
+    assert.deepEqual(body.validation.cautions, []);
+    assert.equal(body.actions.can_export, false);
+  } finally {
+    if (previous === undefined) delete process.env.FAKE_CLAUDE_SCENARIO;
+    else process.env.FAKE_CLAUDE_SCENARIO = previous;
+    s.close();
+  }
+});
+
+test('오피스 PDF 추출은 특징·사용법의 기획을 세 개씩 만들고, 사용법이 없으면 확인된 특징으로 대체해요', async () => {
+  const calls = [];
+  const s = await startServer({ extractFn: ({ officePdf }) => {
+    calls.push(officePdf);
+    return { values: { 제품명: '테스트', '주요 특징': ['청록색 용기'], '사용 방법': calls.length === 1 ? '' : '손에 덜어요.' }, warnings: [], missing: [], files: [] };
+  } });
+  try {
+    const empty = await s.call('POST', '/extract', { office_pdf: true });
+    assert.equal(empty.body.office_ideas.features.length, 3);
+    assert.equal(empty.body.office_ideas.usage.length, 3);
+    assert.equal(empty.body.office_ideas.usage_missing, true);
+    assert.ok(empty.body.office_ideas.usage.every(({ evidence }) => evidence === '청록색 용기'));
+    const present = await s.call('POST', '/extract', { office_pdf: true });
+    assert.equal(present.body.office_ideas.usage_missing, false);
+    assert.ok(present.body.office_ideas.usage.every(({ evidence }) => evidence === '손에 덜어요.'));
+    assert.deepEqual(calls, [true, true]);
+  } finally {
+    s.close();
+  }
+});
+
+test('오피스 PDF는 불충분한 입력으로 멈췄다가 같은 제품에서 수정하고 자동 제작을 이어가요', async () => {
+  const s = await startServer();
+  const id = 'office-resume-pdf';
+  const fields = formValues();
+  try {
+    const paused = await s.call('POST', '/products', { id, ...fields, values: { ...fields.values, '주요 특징': [] }, office_preview: true });
+    assert.equal(paused.body.stage, 'input');
+    assert.ok(paused.body.office_attention);
+    assert.equal(paused.body.actions.can_edit_input, true);
+    const started = await s.call('POST', `/products/${id}/office-resume`, fields);
+    assert.equal(started.status, 202);
+    assert.equal(started.body.office_preview.notice, null);
+    await s.waitIdle();
+    const { body: complete } = await s.call('GET', `/products/${id}`);
+    assert.equal(complete.png_count, 5);
+    assert.equal(complete.office_attention, undefined);
+    assert.equal(complete.actions.can_approve_final, true);
+    assert.equal((await s.call('POST', `/products/${id}/office-resume`, {})).status, 409);
+  } finally {
+    s.close();
+  }
+});
+
+test('GPT 디자인 일부 완료를 최종 승인으로 넘기지 않고 멈춘 상태를 남겨요', async () => {
+  const s = await startServer({ aiAuto: true, aiCardFn: async () => ({ ok: true }) });
+  const id = 'office-stop-design';
+  try {
+    await s.call('POST', '/products', { id, ...formValues(), office_preview: true });
+    await s.waitIdle();
+    const { body: result } = await s.call('GET', `/products/${id}`);
+    assert.equal(result.png_count, 5);
+    assert.match(result.office_attention, /GPT 카드 디자인/);
+    assert.equal(result.actions.can_approve_final, false);
+    assert.equal((await s.call('POST', `/products/${id}/approve`, { stage: 'final' })).status, 409);
   } finally {
     s.close();
   }

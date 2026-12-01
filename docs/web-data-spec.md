@@ -158,7 +158,7 @@ npm run export -- --no-eval            # 평가 실행은 빼고 config/export.j
 | `events[]` | 제작 기록을 시간순으로. 공통 `ts` · `event` · `job_id`, 이벤트별로 `kind` · `ok` · `error_code` · `check` · `error_codes` · `cards_with_errors` · `rendered_cards` · `stage` · `cards` · `types` · `memo` · `approved_by` 중 있는 것만 |
 
 - 이벤트 이름과 뜻은 `docs/event-log-spec.md`와 같습니다.
-- `approved_by`: `plan_approved`·`final_approved`에만 붙고 `human`(사람) 또는 `eval`(평가 실행의 자동 승인). 기록에 없으면 `human`입니다. 평가 실행기가 `eval`을 남기도록 `docs/event-log-spec.md`에 추가할 예정입니다.
+- `approved_by`: `plan_approved`·`final_approved`에만 붙고 `human`(사람), `eval`(평가 실행), 또는 `automation`(오피스 PDF 미리보기의 구성안 자동 확인)이에요. 기록에 없으면 `human`이에요. 자세한 기록 기준은 [이벤트 로그 규격](event-log-spec.md)을 참고해요.
 
 ## 4. 평가 결과 (V3)와의 경계
 

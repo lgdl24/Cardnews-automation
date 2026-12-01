@@ -225,7 +225,7 @@ function describe(e: TimelineEvent, labels: Labels): { title: string; badge?: st
       };
     }
     case 'plan_approved':
-      return { title: '구성안 승인', tone: 'human', badge: e.approved_by === 'eval' ? '평가 자동 승인' : '사람 승인' };
+      return { title: e.approved_by === 'automation' ? '구성안 자동 확인' : '구성안 승인', tone: 'human', badge: e.approved_by === 'automation' ? '오피스 미리보기' : e.approved_by === 'eval' ? '평가 자동 승인' : '사람 승인' };
     case 'final_approved':
       return { title: '최종 승인', tone: 'human', badge: e.approved_by === 'eval' ? '평가 자동 승인' : '사람 승인' };
     case 'design_selected':

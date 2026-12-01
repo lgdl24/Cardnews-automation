@@ -19,6 +19,19 @@ const cases = [
     }),
     expect: [],
   },
+  {
+    name: '오피스 PDF 본문 카드는 제품 자료의 항목명을 제목으로 쓰거나 제목을 반복하면 막아요',
+    edit: (ws) => {
+      fs.writeFileSync(ws.file('.office-preview.json'), JSON.stringify({ pdf: true }));
+      ws.editCards((d) => {
+        d.cards[1].copy.title = '전면에 적힌 제품명';
+        d.cards[2].copy.title = '은빛 위에 노란 포인트';
+        d.cards[3].copy.title = '은빛 위에 노란 포인트';
+      });
+    },
+    expect: ['SCHEMA_ERROR'],
+    where: '2번 카드.copy.title',
+  },
   // ── PARSE_ERROR
   {
     name: 'JSON 문법이 깨지면 PARSE_ERROR',

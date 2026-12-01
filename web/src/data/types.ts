@@ -264,7 +264,7 @@ export interface TimelineEvent {
   types?: string[];
   memo?: string;
   /** plan_approved·final_approved만 */
-  approved_by?: 'human' | 'eval';
+  approved_by?: 'human' | 'eval' | 'automation';
   /** design_selected만: 고른 디자인 묶음·바꾸기 전 묶음 (#74) */
   design?: string;
   from?: string | null;

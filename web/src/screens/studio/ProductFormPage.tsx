@@ -2,34 +2,23 @@
 // 입력 폼은 config/input-form.json 정의로 그림 → 저장하면 서버가 products/<제품ID>/input.md를 만들고 입력 확인
 // 입력 부담 줄이기: 필수 먼저, 선택 글 항목은 접기 · 제출 때 오류 요약 · 글 입력은 브라우저에 임시 저장(이미지 제외)
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate, useParams, useBlocker, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useBlocker, useSearchParams } from 'react-router';
 import { studioFetch, useStudioStatus, imageUrl, type ExtractResult, type FormDef, type FormField, type ProductDetail } from '../../studio/api';
 import { ErrorState, Loading } from '../../components/StateView';
 import { Icon } from '../../components/Icon';
 import { formatDateTime } from '../../data/format';
 import { StudioOff } from './StudioCommon';
+import { productInputBody, type ProductImage as ImageRow, type ProductValues as Values } from '../../studio/product-input';
 import './studio.css';
 
-interface ImageRow {
-  file: string;
-  desc: string;
-  source: string;
-  usage: string;
-  kind: string; // 제품·제형·배경 (#74)
-  data?: string; // base64 (새로 고른 파일만)
-  preview?: string;
-}
-
-type Values = Record<string, string>;
 interface Draft { productId: string; values: Values; saved_at: string }
 
 export function ProductFormPage() {
   const { status } = useStudioStatus();
   const { id } = useParams();
-  const { state } = useLocation();
   if (status === undefined) return <div className="page"><Loading /></div>;
   if (status === null) return <StudioOff />;
-  return <ProductForm key={id ?? 'new'} form={status.form} editId={id} officeValues={id ? undefined : state?.officePdfValues} />;
+  return <ProductForm key={id ?? 'new'} form={status.form} editId={id} />;
 }
 
 const draftKey = (editId?: string) => `cardnews-draft:${editId ?? 'new'}`;
@@ -38,7 +27,7 @@ function readDraft(key: string): Draft | null {
 }
 const filled = (v: string | undefined) => Boolean(v && v.trim());
 
-function ProductForm({ form, editId, officeValues }: { form: FormDef; editId?: string; officeValues?: Values }) {
+function ProductForm({ form, editId }: { form: FormDef; editId?: string }) {
   const navigate = useNavigate();
   const fields = useMemo(() => form.groups.flatMap((g) => g.fields), [form]);
   const imageField = fields.find((f) => f.type === 'images');
@@ -48,11 +37,7 @@ function ProductForm({ form, editId, officeValues }: { form: FormDef; editId?: s
     ...fields.filter((f) => f.default !== undefined).map((f) => [f.key, String(f.default)]),
   ]), [fields]);
   const [productId, setProductId] = useState(editId ?? '');
-  const [values, setValues] = useState<Values>(() => ({
-    ...defaults, ...Object.fromEntries(fields
-      .filter((field) => typeof officeValues?.[field.key] === 'string' && field.type !== 'images')
-      .map((field) => [field.key, officeValues?.[field.key] ?? ''])),
-  }));
+  const [values, setValues] = useState<Values>(defaults);
   const [images, setImages] = useState<ImageRow[]>([]);
   const [loading, setLoading] = useState(Boolean(editId));
   const [loadError, setLoadError] = useState<Error | null>(null);
@@ -171,13 +156,7 @@ function ProductForm({ form, editId, officeValues }: { form: FormDef; editId?: s
       return;
     }
     setSaving(true);
-    const body = {
-      id: productId,
-      values: Object.fromEntries(
-        fields.filter((f) => f.type !== 'images').map((f) => [f.key, f.type === 'list' ? (values[f.key] ?? '').split('\n').map((s) => s.replace(/^[-*]\s*/, '').trim()).filter(Boolean) : (values[f.key] ?? '')]),
-      ),
-      images: images.map(({ file, desc, source, usage, kind, data }) => ({ file, desc, source, usage, kind, data })),
-    };
+    const body = productInputBody(form, productId, values, images);
     try {
       const d = editId
         ? await studioFetch<ProductDetail>(`/products/${editId}/input`, { method: 'PUT', body })
@@ -393,16 +372,23 @@ export function MaterialsFill({ fields, onFill, onAddImages, onReadingChange, re
     }
   };
   const sec = started ? Math.round((now - started) / 1000) : 0;
+  const emptyPdf = pdfOnly && result && fields.every(({ key }) => {
+    const value = result.values[key];
+    return !(Array.isArray(value) ? value.join('') : value)?.trim();
+  });
   return (
-    <section className="materials-fill" aria-labelledby={titleId}>
+    <section className={pdfOnly ? 'materials-fill materials-pdf' : 'materials-fill'} aria-labelledby={titleId}>
       <div>
         <h2 id={titleId} className="panel-title">{pdfOnly ? '제품 PDF 올리기' : <>자료로 채우기 <em className="opt">선택</em></>}</h2>
-        {pdfOnly ? <p className="field-guide">Claude가 PDF에서 제품 정보를 찾아요. 추출 내용을 확인한 뒤 새 제작으로 넘길 수 있어요.</p>
+        {pdfOnly ? <p className="field-guide">제품 소개 PDF를 선택하면 Claude가 제품 정보를 찾아요.</p>
           : <p className="field-guide">제품 소개 PDF·이미지·글을 올리면 Claude가 읽고 '제품 정보' 칸을 채워요. 자료에 적힌 문장만 옮기고, 없는 내용은 비워 둬요. <strong>채워진 내용은 원문과 대조해 확인한 뒤 저장해 주세요.</strong></p>}
       </div>
       <label className="btn file-btn">
-        <span><Icon name="doc" size={18} /> {files?.length ? [...files].map((f) => f.name).join(', ') : pdfOnly ? 'PDF 고르기' : '자료 고르기'}</span>
-        <span className="muted">{pdfOnly ? 'PDF' : 'PDF·PNG·JPG·TXT·MD'}, 파일당 20MB</span>
+        {pdfOnly ? <>
+          <span className="materials-pdf-icon"><Icon name="doc" size={23} /></span>
+          <strong>{files?.length ? [...files].map((f) => f.name).join(', ') : 'PDF 고르기'}</strong>
+        </> : <span><Icon name="doc" size={18} /> {files?.length ? [...files].map((f) => f.name).join(', ') : '자료 고르기'}</span>}
+        <span className="muted">{pdfOnly ? 'PDF · 파일당 20MB' : 'PDF·PNG·JPG·TXT·MD, 파일당 20MB'}</span>
         <input type="file" accept={pdfOnly ? '.pdf,application/pdf' : '.pdf,.png,.jpg,.jpeg,.txt,.md,application/pdf,image/png,image/jpeg,text/plain,text/markdown'}
           multiple disabled={busy || readingElsewhere} onChange={(e) => { setFiles(e.target.files); setResult(null); }} />
       </label>
@@ -413,9 +399,10 @@ export function MaterialsFill({ fields, onFill, onAddImages, onReadingChange, re
         {(busy || readingElsewhere) && <span className="muted" role="status">Claude Code가 읽고 있어요. 보통 1~3분 걸려요.</span>}
       </div>
       {error && <p className="notice notice-error" role="alert">{error}</p>}
-      {result && (
+      {result && (!pdfOnly || emptyPdf || result.missing.length > 0 || result.warnings.length > 0) && (
         <div className="notice notice-info" role="status">
-          <p>{pdfOnly ? 'PDF를 읽었어요. 아래에서 추출한 내용을 확인해 주세요.' : '제품 정보 칸을 채웠어요. 원문과 다른 곳이 없는지 확인해 주세요.'}</p>
+          {!pdfOnly && <p>제품 정보 칸을 채웠어요. 원문과 다른 곳이 없는지 확인해 주세요.</p>}
+          {emptyPdf && <p>PDF에서 제작에 쓸 제품 정보를 찾지 못했어요.</p>}
           {result.missing.length > 0 && <p>자료에서 찾지 못한 칸: {result.missing.join(', ')} — 직접 채워 주세요.</p>}
           {result.warnings.map((w) => <p key={w}>[경고] {w}</p>)}
           {imageFiles.length > 0 && files && onAddImages && (

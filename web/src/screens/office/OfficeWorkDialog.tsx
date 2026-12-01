@@ -1,122 +1,39 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from '../../components/Icon';
-import { useStudioStatus } from '../../studio/api';
-import { MaterialsFill } from '../studio/ProductFormPage';
-import {
-  employees, employeeStatus, employeeStatusLabel, employeeTask, examples, reviewFor, runTitle, sampleCards,
-  type Employee, type EmployeeId, type EmployeeStatus, type GlowifSearch, type OfficeRun, type OfficeSource, type OfficeTrigger,
-} from './office-model';
+import { GlowifResearchHistory } from '../studio/GlowifResearchHistory';
+import { employeeStatusLabel, type Employee } from './office-model';
+import materialsPortrait from './assets/portrait-materials.webp';
+import researchPortrait from './assets/portrait-research.webp';
+import compliancePortrait from './assets/portrait-compliance.webp';
+import productionPortrait from './assets/portrait-production.webp';
 
-type PdfValues = Record<string, string>;
-type Launch = (instruction: string, source: OfficeSource, trigger: OfficeTrigger, flagged: boolean) => void;
-const formatTime = (at: number) => new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+const portraits = { materials: materialsPortrait, research: researchPortrait, compliance: compliancePortrait, production: productionPortrait };
 
-function SourceTools({ source, disabled, launch }: { source: OfficeSource; disabled: boolean; launch: Launch }) {
-  const [instruction, setInstruction] = useState<string>(examples[source]);
-  const valid = !disabled && Boolean(instruction.trim());
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (valid) launch(instruction.trim(), source, 'manual', false);
-  };
-  return (
-    <details className="office-demo" open={source === 'glowif' || undefined}>
-      <summary>모의 업무 체험</summary>
-      <form onSubmit={submit}>
-        <label className="office-brief">요청 내용
-          <textarea value={instruction} onChange={(event) => setInstruction(event.target.value)} maxLength={260} rows={2} required />
-        </label>
-        <div className="office-actions">
-          <button className="btn btn-primary" type="submit" disabled={!valid}>{source === 'pdf' ? 'PDF 제작 체험' : '즉시 검색 체험'}</button>
-          {source === 'glowif' && <button className="btn" type="button" disabled={!valid} onClick={() => launch(instruction.trim(), source, 'scheduled', false)}>새벽 실행 체험</button>}
-          <button className="btn btn-ghost" type="button" disabled={!valid} onClick={() => launch(instruction.trim(), source, 'manual', true)}>문구 오류 체험</button>
-        </div>
-      </form>
-    </details>
-  );
-}
-
-function PdfDesk({ values, reading, onFill, onReadingChange }: {
-  values: PdfValues | null; reading: boolean; onFill: (values: PdfValues) => void; onReadingChange: (reading: boolean) => void;
-}) {
-  const { status } = useStudioStatus();
-  return (
-    <section className="office-desk-section" aria-label="실제 PDF 작업">
-      {status ? <MaterialsFill fields={status.form.groups.flatMap((group) => group.fields)} onFill={onFill}
-        onReadingChange={onReadingChange} readingElsewhere={reading} pdfOnly />
-        : <p className="office-muted">{status === undefined ? '작업실 연결을 확인하고 있어요.' : '실제 PDF를 읽으려면 제작 작업실이 켜져 있어야 해요.'}</p>}
-      {values && Object.keys(values).length > 0 && <>
-        <h3>PDF 추출 결과</h3>
-        <dl className="office-review-list">
-          {Object.entries(values).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
-        </dl>
-        <Link className="btn btn-primary" to="/studio/new" state={{ officePdfValues: values }}>추출한 정보로 새 제작</Link>
-      </>}
-    </section>
-  );
-}
-
-function ReviewPanel({ run, decide, canDecide, open }: {
-  run: OfficeRun | undefined; decide: (accept: boolean) => void; canDecide: boolean; open: (id: EmployeeId) => void;
-}) {
-  if (!run || run.step === 0 || (run.step === 1 && run.status === 'running')) {
-    return <p className="office-muted">PDF 또는 Glowif 업무가 도착하면 대상 문구와 근거를 확인할 수 있어요.</p>;
-  }
-  const review = reviewFor(run);
-  return (
-    <section className="office-desk-section" aria-label="표현·근거">
-      <p className="office-muted">Claude 검토 예시 · {review.ruleVersion}</p>
-      <dl className="office-review-list">
-        <div><dt>대상 문구 · {review.card}</dt><dd>{review.copy}</dd></div>
-        <div><dt>근거 · {review.label}</dt><dd>{review.evidence}</dd></div>
-        <div><dt>검토 결과 · {run.flagged ? '원문 근거 없음' : '원문 범위 확인'}</dt><dd>{review.suggestion}</dd></div>
-      </dl>
-      {run.decision && <p>{run.decision.by}가 {run.decision.accepted ? '확인했어요' : '수정을 요청했어요'} · {formatTime(run.decision.at)}</p>}
-      {canDecide && run.status === 'review' && (
-        <div className="office-actions">
-          {!run.flagged && <button className="btn btn-primary" onClick={() => decide(true)}>검토 확인하고 카드 제작</button>}
-          <button className="btn" onClick={() => decide(false)}>수정 요청</button>
-        </div>
-      )}
-      {run.status === 'failed' && <button className="btn" onClick={() => open(run.source === 'pdf' ? 'materials' : 'research')}>업무 다시 시작</button>}
-      {run.decision?.accepted && <button className="btn" onClick={() => open('production')}>카드 제작 결과 보기</button>}
-    </section>
-  );
+export interface OfficeTask {
+  id: string;
+  title: string;
+  message: string;
+  state: 'queued' | 'running';
 }
 
 interface Props {
   employee: Employee;
-  status: EmployeeStatus;
-  runs: OfficeRun[];
-  active: OfficeRun | undefined;
-  blocked: boolean;
-  pdfValues: PdfValues | null;
-  pdfReading: boolean;
-  search: GlowifSearch | null;
-  searchError: string | null;
-  startingSearch: boolean;
-  onSearch: () => void;
-  onPdfFill: (values: PdfValues) => void;
-  onPdfReading: (reading: boolean) => void;
+  tasks: OfficeTask[];
+  ready: boolean;
   close: () => void;
-  open: (id: EmployeeId) => void;
-  launch: Launch;
-  decide: (accept: boolean) => void;
+  upload: (file: File, reviewFirst: boolean) => void;
+  search: (() => void) | null;
+  searchFinished?: string | null;
+  productName: (id: string) => string | undefined;
+  openProduction: (section: 'results' | 'manage') => void;
 }
 
-export function OfficeWorkDialog({ employee, status, runs, active, blocked, pdfValues, pdfReading, search, searchError, startingSearch, onSearch, onPdfFill, onPdfReading, close, open, launch, decide }: Props) {
+export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search, searchFinished, productName, openProduction }: Props) {
   const title = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [history, setHistory] = useState(false);
-  const [viewing, setViewing] = useState('');
-  const source = employee.id === 'materials' ? 'pdf' : employee.id === 'research' ? 'glowif' : null;
-  const relevant = source ? runs.filter((run) => run.source === source) : runs;
-  const run = relevant.find((item) => item.id === viewing) ?? relevant[0];
-  const task = run ? employeeTask(run.source, employee.id) : undefined;
-  const shownStatus = viewing ? employeeStatus(run, employee.id) : status;
-  useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
-  }, []);
+  const isMaterials = employee.id === 'materials';
+  const [reviewFirst, setReviewFirst] = useState(false);
+  useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
 
   function dismiss() {
     dialog.current?.close();
@@ -124,67 +41,60 @@ export function OfficeWorkDialog({ employee, status, runs, active, blocked, pdfV
   }
 
   return (
-    <dialog ref={dialog} className="office-dialog" aria-labelledby={title}
+    <dialog ref={dialog} className="office-dialog office-employee-dialog" data-workspace={employee.id} aria-labelledby={title}
+      style={{ '--employee-color': employee.color } as CSSProperties}
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
       onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
       <div className="office-dialog-inner">
         <header className="office-dialog-head">
-          <div><p>{employee.model}</p><h2 id={title}>{employee.name}</h2></div>
+          <div className="office-dialog-identity">
+            <img className="office-employee-portrait" src={portraits[employee.id]} alt="" width={69} height={69} />
+            <div><p>{employee.model}</p><h2 id={title}>{employee.name}</h2></div>
+          </div>
           <button className="btn btn-ghost office-close" type="button" aria-label="업무 창 닫기" onClick={dismiss}><Icon name="x" /></button>
         </header>
-        <div className="office-actions">
-          <span className="office-state" data-state={shownStatus} role="status">{employeeStatusLabel[shownStatus]}</span>
-          <button className="btn btn-small" aria-pressed={history} onClick={() => setHistory(!history)}>{history ? '업무 보기' : '활동 보기'}</button>
+        <div className="office-employee-state">
+          <span className="office-state" data-state={tasks.some((task) => task.state === 'running') ? 'running' : tasks.length ? 'queued' : 'idle'}>
+            {tasks.some((task) => task.state === 'running') ? '작업 중' : tasks.length ? '배정 대기' : '대기'}
+          </span>
         </div>
-        {relevant.length > 1 && (
-          <label className="office-brief">업무 선택
-            <select value={run?.id} onChange={(event) => setViewing(event.target.value)}>
-              {relevant.map((item) => <option key={item.id} value={item.id}>{runTitle(item)} · {formatTime(item.startedAt)}</option>)}
-            </select>
-          </label>
-        )}
-        {history ? (
-          <ol className="office-activity">
-            {run?.events.length ? [...run.events].reverse().map((event, index) => (
-              <li key={run.events.length - index}><strong>{employees.find((item) => item.id === event.owner)?.name}</strong>
-                <time dateTime={new Date(event.at).toISOString()}>{formatTime(event.at)}</time><p>{event.text}</p></li>
-            )) : <li className="office-muted">아직 활동 기록이 없어요.</li>}
-          </ol>
-        ) : <>
-          {task && <section className="office-desk-section"><h3>{task}</h3><p>{run?.instruction}</p></section>}
-          {employee.id === 'materials' && <PdfDesk values={pdfValues} reading={pdfReading} onFill={onPdfFill} onReadingChange={onPdfReading} />}
-          {employee.id === 'research' && <section className="office-desk-section" aria-label="실제 Glowif 작업">
-            {search && <>
-              <button type="button" className="btn btn-primary" disabled={startingSearch || search.status === 'running'} onClick={onSearch}>지금 공개 후기 검색</button>
-              {search.message && <p role="status">{search.message}</p>}
-              {search.draft_id && <Link className="btn" to={`/studio/${encodeURIComponent(search.draft_id)}`}>검색으로 만든 구성안 검토</Link>}
-            </>}
-            {searchError && <p role="alert">{searchError}</p>}
-            <Link className="btn btn-ghost" to="/glowif">실제 Glowif 작업실 열기</Link>
-          </section>}
-          {source && <>
-            {run && run.step > 0 && <section className="office-desk-section">
-              <h3>{source === 'pdf' ? '모의 PDF 추출 결과' : '모의 후기 조사 결과'}</h3>
-              <p>{source === 'pdf' ? '젤 타입과 아침 사용 방법을 추출했어요.' : '메이크업을 시작할 때 선크림 제형이 밀리는 상황을 찾았어요.'}</p>
-              <button className="btn" onClick={() => open('compliance')}>표현·근거 검토 보기</button>
-            </section>}
-            <SourceTools key={source} source={source} disabled={blocked} launch={(...args) => { setViewing(''); launch(...args); }} />
+        <section className="office-desk-section" aria-label="현재 업무">
+          {!!tasks.length && <h3>현재 업무</h3>}
+          {tasks.length ? <ul className="office-task-list">{tasks.map((task) => (
+            <li key={task.id}>
+              <strong>{task.title}</strong>
+              <span className="office-state" data-state={task.state}>{employeeStatusLabel[task.state]}</span>
+              <p>{task.message}</p>
+            </li>
+          ))}</ul> : !isMaterials && <p className="office-muted">진행 중인 업무가 없어요.</p>}
+          {isMaterials && !tasks.length && (ready ? (
+            <>
+            <label className="office-review-check">
+              <input type="checkbox" checked={reviewFirst} onChange={(event) => setReviewFirst(event.target.checked)} />
+              <span>PDF에서 읽은 내용 먼저 확인하기</span>
+            </label>
+            <label className="btn file-btn office-upload">
+              <Icon name="doc" size={24} />
+              <strong>제품 PDF 고르기</strong>
+              <span>{reviewFirst ? '읽은 내용을 확인한 뒤 제작해요.' : '선택하면 카드 제작을 시작해요.'} PDF 한 개 · 최대 20MB</span>
+              <input type="file" accept=".pdf,application/pdf" onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (file) { dialog.current?.close(); upload(file, reviewFirst); }
+              }} />
+            </label>
+            </>
+          ) : <p className="office-muted">작업실에 연결되면 PDF를 올릴 수 있어요.</p>)}
+          {employee.id === 'research' && !tasks.length && !search && <p className="office-muted">후기 검색 연결을 확인하고 있어요.</p>}
+          {search && !tasks.length && <>
+            <p className="office-muted">공개 후기를 조사해 가상 제품을 기획하고 카드뉴스를 만들어요.</p>
+            <button type="button" className="btn btn-primary" onClick={search}>후기 검색하고 카드 만들기</button>
           </>}
-          {employee.id === 'compliance' && <ReviewPanel run={run} decide={decide} canDecide={run?.id === active?.id} open={open} />}
-          {employee.id === 'production' && (
-            <section className="office-desk-section" aria-label="결과물">
-              {run?.status === 'done' ? <>
-                <h3>카드뉴스 5장 구성안 예시</h3>
-                <ol className="office-card-list">{sampleCards[run.source].map((copy) => <li key={copy}>{copy}</li>)}</ol>
-                <div className="office-actions">
-                  <button type="button" className="btn" onClick={() => open('materials')}>다음 PDF 업무</button>
-                  <button type="button" className="btn" onClick={() => open('research')}>다음 Glowif 업무</button>
-                </div>
-              </> : <p className="office-muted">검토를 마친 업무의 구성안이 여기에 표시돼요.</p>}
-              <Link className="btn" to={run?.source === 'glowif' ? '/glowif' : '/studio'}>기존 작업실 열기</Link>
-            </section>
-          )}
-        </>}
+          {employee.id === 'research' && search && <GlowifResearchHistory updated={searchFinished} productName={productName} />}
+          {employee.id === 'production' && <div className="office-result-actions office-production-actions">
+            <button className="btn btn-primary" type="button" onClick={() => openProduction('results')}>결과물 보기</button>
+            <button className="btn" type="button" onClick={() => openProduction('manage')}>제작 관리</button>
+          </div>}
+        </section>
       </div>
     </dialog>
   );

@@ -21,7 +21,7 @@ function infoFields(form = loadForm()) {
   return [...g.fields.filter((f) => f.type !== 'images'), ...suggest];
 }
 
-function buildExtractPrompt(fields, files) {
+function buildExtractPrompt(fields, files, { officePdf = false } = {}) {
   const spec = fields.map((f) => `- "${f.key}" (${f.type === 'list' ? '문자열 배열, 한 항목에 하나' : '문자열'}${f.required ? ', 필수' : ''})${f.guide ? `: ${f.guide}` : ''}`).join('\n');
   return `materials/ 폴더의 제품 자료(${files.join(', ')})를 Read로 모두 읽고, 화장품 카드뉴스 입력 양식의 '제품 정보'와 '콘텐츠 목적' 초안을 만들어 주세요.
 
@@ -34,6 +34,11 @@ function buildExtractPrompt(fields, files) {
 - "주요 특징"에는 제품 소개 문장과 특징을 모두 한 줄에 하나씩 자료 문장 그대로 넣어요. 자료가 가장 앞세우는 문장을 맨 위에 둬요.
 - "콘텐츠 목적"은 원문이 아니라 제작 조건이에요. 자료의 쓰임새(예: 신제품 소개, 사용법 안내)를 짧게 적어요. 자료에서 판단이 안 되면 비워요.
 
+${officePdf ? `## 오피스 PDF 읽기
+- 제품명과 소개의 핵심, 제품 특징·구성·용기, 사용 안내를 페이지별로 확인해요. 본문 외에 설명 상자, 사진의 읽을 수 있는 라벨과 작은 안내도 확인해요.
+- 대표 문장 하나로 끝내지 말고 실제 자료에 별도로 나오는 특징과 사용 동작을 각각 한 줄씩 옮겨요. 세 가지 이상이 적혀 있으면 모두 담고, 개수를 맞추려고 같은 사실을 바꾸어 쓰거나 없는 사항을 채우지 마세요.
+- 사용법·순서·횟수가 명시된 경우에만 해당 칸에 넣고, 제품의 역할·특징이나 사진에 보이는 단서와 구별해요.
+` : ''}
 ## 칸
 ${spec}
 
@@ -75,13 +80,13 @@ function prepareMaterials(files) {
   });
 }
 
-function extractInput({ files, bin = jobRunner.defaultClaudeBin(), timeoutMs = 6 * 60 * 1000, run = null } = {}) {
+function extractInput({ files, bin = jobRunner.defaultClaudeBin(), timeoutMs = 6 * 60 * 1000, run = null, officePdf = false } = {}) {
   const materials = prepareMaterials(files);
   const fields = infoFields();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cardnews-extract-'));
   fs.mkdirSync(path.join(dir, 'materials'));
   for (const m of materials) fs.writeFileSync(path.join(dir, 'materials', m.name), m.data);
-  const prompt = buildExtractPrompt(fields, materials.map((m) => m.name));
+  const prompt = buildExtractPrompt(fields, materials.map((m) => m.name), { officePdf });
   const exec = run || ((cwd) => new Promise((resolve) => {
     const args = ['-p', '--output-format', 'json', '--permission-mode', 'dontAsk', '--tools', 'Read,Glob', '--allowedTools', 'Read(./materials/**)', 'Glob',
       ...jobRunner.guardArgs(),
