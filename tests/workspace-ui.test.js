@@ -30,6 +30,16 @@ async function noOverflow(page){
  const r=await page.evaluate(()=>{const W=innerWidth;if(document.documentElement.scrollWidth<=W)return null;const out=[];for(const el of document.querySelectorAll('body *')){const b=el.getBoundingClientRect();if(b.right>W+1){let p=el.parentElement,clipped=false;while(p){const o=getComputedStyle(p).overflowX;if(o==='auto'||o==='scroll'||o==='hidden'){clipped=true;break;}p=p.parentElement;}if(!clipped)out.push(`${el.tagName.toLowerCase()}.${el.getAttribute('class')??''} ${Math.round(b.right)}px`);}}return{scrollWidth:document.documentElement.scrollWidth,W,out:out.slice(0,8)};});
  assert.equal(r,null,JSON.stringify(r));
 }
+async function controlContrast(control) {
+ return control.evaluate((element) => {
+  const colors = [getComputedStyle(element).color, getComputedStyle(element).backgroundColor];
+  const luminance = (value) => value.match(/\d+/g).slice(0, 3).map(Number)
+   .map((n) => n / 255).map((n) => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4)
+   .reduce((sum, n, i) => sum + n * [.2126, .7152, .0722][i], 0);
+  const [a, b] = colors.map(luminance).sort((x, y) => y - x);
+  return (a + .05) / (b + .05);
+ });
+}
 const summary=id=>({...index.projects[0],id,product_name:id==='alpha'?'Alpha serum':'Beta cream',thumbnail:index.projects[0].thumbnail});
 
 test('theme follows system, can be overridden, and survives navigation and reload',async t=>{
@@ -137,14 +147,7 @@ test('후기 시작 창에서 조사 기록 카드와 출처를 읽고 후기 �
  const research = page.getByRole('dialog', { name: '후기로 시작' });
  const history = research.locator('.glowif-history > summary');
  await history.hover();
- const contrast = await history.evaluate((element) => {
-  const colors = [getComputedStyle(element).color, getComputedStyle(element).backgroundColor];
-  const luminance = (value) => value.match(/\d+/g).slice(0, 3).map(Number)
-   .map((n) => n / 255).map((n) => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4)
-   .reduce((sum, n, i) => sum + n * [.2126, .7152, .0722][i], 0);
-  const [a, b] = colors.map(luminance).sort((x, y) => y - x);
-  return (a + .05) / (b + .05);
- });
+ const contrast = await controlContrast(history);
  assert.ok(contrast >= 4.5, `hover contrast: ${contrast}`);
  await history.click();
  const cards = research.getByRole('list', { name: '후기 조사 목록' }).getByRole('button');
@@ -194,6 +197,7 @@ test('selecting one PDF hands off the actual stages and sends five images to res
   const endpoint = new URL(req.url()).pathname;
   if (endpoint.endsWith('/glowif/research')) return route.fulfill({ status: 404, json: { error: 'Unavailable' } });
   if (endpoint.endsWith('/extract')) {
+   assert.equal(req.postDataJSON().office_pdf, true);
    await readGate;
    return route.fulfill({ json: { values, missing: ['사용 방법'], warnings: [] } });
   }
@@ -239,6 +243,86 @@ test('selecting one PDF hands off the actual stages and sends five images to res
  assert.match(png.suggestedFilename(), /-card-03\.png$/);
  const [zip] = await Promise.all([page.waitForEvent('download'), results.getByRole('button', { name: '전체 ZIP 다운로드' }).click()]);
  assert.match(zip.suggestedFilename(), /-cards\.zip$/);
+ await noOverflow(page);
+});
+
+test('오피스에서 멈춘 PDF를 보완하고 결과물에서 인스타 게시를 확인해요', async (t) => {
+ const { officePdfIdeas } = require('../scripts/lib/office-pdf-planning');
+ const input = { values: { 제품명: '보완할 PDF 제품', '주요 특징': ['청록색 용기'], '사용 방법': '손에 덜어요.' }, images: [], card_count: 5 };
+ const pngs = Array.from({ length: 5 }, (_, i) => ({ file: `card-0${i + 1}.png`, v: 1 }));
+ const image = fs.readFileSync(path.join(ROOT, 'products/toneup-sunscreen-r1/images/main.png'));
+ const writes = [];
+ let phase = 'input';
+ const page = await open(t, '/office', { width: 320, studio: async (route) => {
+  const request = route.request();
+  const endpoint = new URL(request.url()).pathname;
+  if (request.method() !== 'GET') {
+   writes.push({ path: endpoint.split('/').at(-1), body: request.postDataJSON() });
+   if (endpoint.endsWith('/office-resume')) phase = 'copy';
+   if (endpoint.endsWith('/approve')) phase = 'approved';
+  }
+  if (endpoint.endsWith('/status')) return route.fulfill({ json: status });
+  if (endpoint.endsWith('/glowif/research')) return route.fulfill({ json: { status: 'idle' } });
+  if (endpoint.endsWith('/instagram/account')) return route.fulfill({ json: { ok: true, username: 'test_only', total: 100 } });
+  if (endpoint.endsWith('/instagram') || endpoint.endsWith('/publish')) return route.fulfill({ json: {
+   configured: true, approved: true, version: 'test-version', caption: 'AI 표시 · 시험용',
+   cards: pngs.map(({ file }, index) => ({ file, no: index + 1 })),
+   check: { ready: true, checks: [] }, blockers: [], can_publish: true, can_schedule: true,
+  } });
+  if (endpoint.includes('/files/png/')) return route.fulfill({ contentType: 'image/png', body: image });
+  const result = { ...product, id: 'office-paused', name: input.values.제품명, stage: phase, input, office_ideas: officePdfIdeas(input.values),
+   ...(phase === 'input' ? { office_attention: '주요 특징을 확인해 주세요.' } : { thumb: pngs[0], card_count: 5, png_count: 5, pngs }),
+   office_preview: { pdf: true, notice: phase === 'input' ? 'PDF 입력 근거를 확인해 주세요.' : null },
+   actions: { ...product.actions, can_edit_input: phase === 'input', can_approve_final: phase === 'copy' },
+  };
+  return route.fulfill({ json: endpoint.endsWith('/products') ? { products: [result] } : result });
+ } });
+ await office2D(page);
+ const production = await openOfficeDesk(page, '카드 제작', 'production');
+ for (const name of ['결과물 보기', '제작 관리']) {
+  const button = production.getByRole('button', { name, exact: true });
+  assert.ok(await controlContrast(button) >= 4.5);
+  await button.hover();
+  await page.waitForTimeout(170);
+  assert.ok(await controlContrast(button) >= 4.5);
+ }
+ await production.getByRole('button', { name: '제작 관리', exact: true }).click();
+ const management = page.getByRole('dialog', { name: '제작 관리' });
+ await management.getByText('주요 특징을 확인해 주세요.').waitFor();
+ await management.getByRole('button', { name: 'PDF 내용 확인·수정' }).click();
+ const review = page.getByRole('dialog', { name: 'PDF 내용 확인' });
+ await review.getByText('카드 기획 후보 보기').click();
+ assert.equal(await review.locator('.office-ideas-grid li').count(), 6);
+ await review.getByLabel(/주요 특징/).fill('자료에서 확인한 청록색 반투명 용기');
+ await review.getByRole('button', { name: '확인하고 제작 시작' }).click();
+ await review.waitFor({ state: 'hidden' });
+ assert.equal(writes[0].path, 'office-resume');
+ assert.deepEqual(writes[0].body.values['주요 특징'], ['자료에서 확인한 청록색 반투명 용기']);
+ await page.getByRole('button', { name: '결과물', exact: true }).click();
+ const results = page.getByRole('dialog', { name: '결과물' });
+ await results.getByRole('button', { name: /보완할 PDF 제품/ }).click();
+ await results.getByRole('button', { name: '전체 ZIP 다운로드' }).waitFor();
+ await results.getByRole('button', { name: '인스타 게시', exact: true }).click();
+ const approve = results.getByRole('button', { name: '카드 최종 승인' });
+ assert.equal(await approve.isDisabled(), true);
+ await results.getByLabel('이미지에 적힌 글과 제품 사진을 확인했어요.').check();
+ await approve.click();
+ const publish = results.getByRole('button', { name: '지금 게시' });
+ await publish.waitFor();
+ await results.getByRole('button', { name: '예약 게시' }).waitFor();
+ assert.ok(await controlContrast(publish) >= 4.5);
+ await publish.click();
+ const confirm = page.getByRole('dialog', { name: '인스타에 지금 공개 게시할까요?' });
+ await confirm.waitFor();
+ await page.keyboard.press('Escape');
+ await confirm.waitFor({ state: 'hidden' });
+ assert.ok(await results.isVisible());
+ assert.deepEqual(writes.map(({ path }) => path), ['office-resume', 'approve']);
+ await publish.click();
+ await confirm.getByRole('button', { name: '게시하기', exact: true }).click();
+ await confirm.waitFor({ state: 'hidden' });
+ assert.deepEqual(writes.map(({ path }) => path), ['office-resume', 'approve', 'publish']);
+ assert.deepEqual(writes.at(-1).body, { version: 'test-version' });
  await noOverflow(page);
 });
 

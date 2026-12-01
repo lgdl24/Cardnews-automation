@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from '../../components/Icon';
 import { GlowifResearchHistory } from '../studio/GlowifResearchHistory';
 import { employeeStatusLabel, type Employee } from './office-model';
@@ -21,16 +21,18 @@ interface Props {
   tasks: OfficeTask[];
   ready: boolean;
   close: () => void;
-  upload: (file: File) => void;
+  upload: (file: File, reviewFirst: boolean) => void;
   search: (() => void) | null;
   searchFinished?: string | null;
   productName: (id: string) => string | undefined;
+  openProduction: (section: 'results' | 'manage') => void;
 }
 
-export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search, searchFinished, productName }: Props) {
+export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search, searchFinished, productName, openProduction }: Props) {
   const title = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const isMaterials = employee.id === 'materials';
+  const [reviewFirst, setReviewFirst] = useState(false);
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
 
   function dismiss() {
@@ -66,15 +68,21 @@ export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search
             </li>
           ))}</ul> : !isMaterials && <p className="office-muted">진행 중인 업무가 없어요.</p>}
           {isMaterials && !tasks.length && (ready ? (
+            <>
+            <label className="office-review-check">
+              <input type="checkbox" checked={reviewFirst} onChange={(event) => setReviewFirst(event.target.checked)} />
+              <span>PDF에서 읽은 내용 먼저 확인하기</span>
+            </label>
             <label className="btn file-btn office-upload">
               <Icon name="doc" size={24} />
               <strong>제품 PDF 고르기</strong>
-              <span>선택하면 카드 제작을 시작해요. PDF 한 개 · 최대 20MB</span>
+              <span>{reviewFirst ? '읽은 내용을 확인한 뒤 제작해요.' : '선택하면 카드 제작을 시작해요.'} PDF 한 개 · 최대 20MB</span>
               <input type="file" accept=".pdf,application/pdf" onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
-                if (file) { dialog.current?.close(); upload(file); }
+                if (file) { dialog.current?.close(); upload(file, reviewFirst); }
               }} />
             </label>
+            </>
           ) : <p className="office-muted">작업실에 연결되면 PDF를 올릴 수 있어요.</p>)}
           {employee.id === 'research' && !tasks.length && !search && <p className="office-muted">후기 검색 연결을 확인하고 있어요.</p>}
           {search && !tasks.length && <>
@@ -82,6 +90,10 @@ export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search
             <button type="button" className="btn btn-primary" onClick={search}>후기 검색하고 카드 만들기</button>
           </>}
           {employee.id === 'research' && search && <GlowifResearchHistory updated={searchFinished} productName={productName} />}
+          {employee.id === 'production' && <div className="office-result-actions office-production-actions">
+            <button className="btn btn-primary" type="button" onClick={() => openProduction('results')}>결과물 보기</button>
+            <button className="btn" type="button" onClick={() => openProduction('manage')}>제작 관리</button>
+          </div>}
         </section>
       </div>
     </dialog>

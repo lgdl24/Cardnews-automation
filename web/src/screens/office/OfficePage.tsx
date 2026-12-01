@@ -1,10 +1,13 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../../components/Icon';
-import { studioFetch, usePolling, useStudioStatus, type ProductSummary, type GlowifResearchStatus } from '../../studio/api';
+import { studioFetch, usePolling, useStudioStatus, type ProductDetail, type ProductSummary, type GlowifResearchStatus } from '../../studio/api';
 import { OfficeWorkDialog, type OfficeTask } from './OfficeWorkDialog';
 import { OfficeResultsDialog, isOfficeResult } from './OfficeResultsDialog';
-import { createOfficePdf } from './office-pdf';
+import { hasOfficePdfFacts, readOfficePdf, reviewSavedPdf, submitOfficePdf, type OfficePdfDraft } from './office-pdf';
+import { OfficeModal } from './OfficeModal';
+import { OfficePdfReview } from './OfficePdfReview';
+import { OfficeSupervisorDialog } from './OfficeSupervisorDialog';
 import { employees, employeeName, employeeStatusLabel, type EmployeeId, type EmployeeStatus } from './office-model';
 import { officeWorking as working, useOfficeHandoffs } from './useOfficeHandoffs';
 import './office.css';
@@ -26,6 +29,10 @@ export function OfficePage() {
   const [room, setRoom] = useState<Room>('overview');
   const [desk, setDesk] = useState<EmployeeId | null>(null);
   const [showResults, setShowResults] = useState(false);
+  const [showSupervisor, setShowSupervisor] = useState(false);
+  const [showPdfReview, setShowPdfReview] = useState(false);
+  const [pdfDraft, setPdfDraft] = useState<OfficePdfDraft | null>(null);
+  const [failedPdf, setFailedPdf] = useState<File | null>(null);
   const [flat, setFlat] = useState(false);
   const [reset, setReset] = useState(0);
   const [uploading, setUploading] = useState<string | null>(null);
@@ -55,6 +62,8 @@ export function OfficePage() {
   const products = list.data?.products ?? noProducts;
   const handoff = useOfficeHandoffs(latest, products, search.data, !flat && !reducedMotion);
   const results = products.filter(isOfficeResult);
+  const stopped = products.filter((product) => (product.office_attention || product.office_preview?.notice) && !working(product) && product.stage !== 'approved').length;
+  const attentionCount = stopped + Number(Boolean(failedPdf || (pdfDraft && !pdfDraft.saved)));
   const hit = products.find((item) => item.id === latest);
   const activeEmployee = employees.find((employee) => employee.id === desk);
   const displayed = room === 'overview' ? employees : employees.filter((employee) => employee.id === room);
@@ -78,13 +87,13 @@ export function OfficePage() {
 
   const pdfActive = hit && working(hit) ? stageOwner(hit) : null;
   const xfer = uploading ? 'materials' : pdfActive;
-  const complete = Boolean(hit && isOfficeResult(hit));
+  const complete = Boolean(hit && isOfficeResult(hit) && !hit.office_attention && !hit.office_preview?.notice);
   const activeIndex = xfer ? pdfSteps.indexOf(xfer) : complete ? pdfSteps.length : -1;
   const anyTask = employees.find(({ id }) => tasks[id].length > 0);
   const speaker = employees.find(({ id }) => id === xfer) ?? anyTask;
   const task = speaker && (tasks[speaker.id].find(({ id }) => id === latest) ?? tasks[speaker.id][0]);
   const searchNotice = search.data?.status === 'failed' || search.data?.status === 'skipped' ? search.data.message : '';
-  const notice = pdfError || (hit && !working(hit) ? hit.office_preview?.notice || (hit.last_job?.ok === false ? '카드 제작을 완료하지 못했어요.' : '') : '') || searchError || searchNotice;
+  const notice = pdfError || (hit && !working(hit) ? hit.office_attention || hit.office_preview?.notice || (hit.last_job?.ok === false ? '카드 제작을 완료하지 못했어요.' : '') : '') || searchError || searchNotice;
   const banner = notice || task?.message || (complete ? '카드 이미지를 결과물에 보냈어요.' : '');
   const speakerName = notice ? '오피스' : speaker?.name ?? '카드 제작';
 
@@ -100,9 +109,26 @@ export function OfficePage() {
     setReset((previous) => previous + 1);
   }
 
-  async function upload(file: File) {
+  function updateProduct(product: ProductDetail) {
+    list.setData((previous) => ({ products: [product, ...(previous?.products ?? []).filter(({ id }) => id !== product.id)] }));
+    list.refresh();
+  }
+
+  async function startPdf(draft: OfficePdfDraft) {
+    if (!studio) throw new Error('작업실에 다시 연결한 뒤 시도해 주세요.');
+    const product = await submitOfficePdf(draft, studio.form);
+    setLatest(product.id);
+    updateProduct(product);
+    setPdfDraft(null);
+    setShowPdfReview(false);
+    setFailedPdf(null);
+    setPdfError('');
+  }
+
+  async function upload(file: File, reviewFirst: boolean) {
     if (!studio || uploadingRef.current) return;
     setDesk(null);
+    setShowSupervisor(false);
     chooseRoom('overview');
     setPdfError('');
     if (!/\.pdf$/i.test(file.name) || !file.size || file.size > 20 * 1024 * 1024) {
@@ -111,14 +137,25 @@ export function OfficePage() {
     }
     uploadingRef.current = true;
     setLatest(null);
+    setPdfDraft(null);
+    setFailedPdf(null);
     setUploading(file.name);
     try {
-      const product = await createOfficePdf(file, studio.form);
-      setLatest(product.id);
-      list.setData((previous) => ({ products: [product, ...(previous?.products ?? []).filter(({ id }) => id !== product.id)] }));
-      list.refresh();
+      const draft = await readOfficePdf(file);
+      if (reviewFirst || draft.warnings.length || !hasOfficePdfFacts(draft)) {
+        setPdfDraft(draft);
+        setShowPdfReview(true);
+      } else {
+        try {
+          await startPdf(draft);
+        } catch (error) {
+          setPdfDraft(draft);
+          setPdfError(error instanceof Error ? error.message : '읽은 내용을 저장하지 못했어요.');
+        }
+      }
     } catch (error) {
       setPdfError(error instanceof Error ? error.message : 'PDF 제작을 시작하지 못했어요.');
+      setFailedPdf(file);
     } finally {
       uploadingRef.current = false;
       setUploading(null);
@@ -165,11 +202,16 @@ export function OfficePage() {
         <div className="office-totals" aria-label="오피스 업무 현황">
           <span><Icon name="grid" size={19} /><span><strong>{employees.length}명</strong><small>전체 직원</small></span></span>
           <span><Icon name="chart" size={19} /><span><strong>{runningCount}명</strong><small>작업 중</small></span></span>
-          <span><Icon name="check" size={19} /><span><strong>{results.length}개</strong><small>완성 결과</small></span></span>
+          <span><Icon name="check" size={19} /><span><strong>{results.length}개</strong><small>카드 결과</small></span></span>
         </div>
-        <button type="button" className="office-results-button btn" onClick={() => { setShowResults(true); list.refresh(); }}>
-          <Icon name="layers" size={17} /> 결과물{results.length > 0 && <span aria-hidden="true">{results.length}</span>}
-        </button>
+        <div className="office-controls">
+          <button type="button" className="office-results-button btn" onClick={() => { setShowSupervisor(true); list.refresh(); }}>
+            <Icon name="list" size={17} /> 제작 관리{attentionCount > 0 && <span aria-label={`확인 필요 ${attentionCount}건`}>{attentionCount}</span>}
+          </button>
+          <button type="button" className="office-results-button btn" onClick={() => { setShowResults(true); list.refresh(); }}>
+            <Icon name="layers" size={17} /> 결과물{results.length > 0 && <span aria-hidden="true">{results.length}</span>}
+          </button>
+        </div>
       </div>
       <div className="office-live-progress">
           {banner && (
@@ -255,9 +297,29 @@ export function OfficePage() {
       {activeEmployee && (
         <OfficeWorkDialog key={activeEmployee.id} employee={activeEmployee} tasks={tasks[activeEmployee.id]} ready={connected}
           upload={upload} search={activeEmployee.id === 'research' && search.data ? startLiveSearch : null}
-          searchFinished={search.data?.finished_at} productName={(id) => products.find((product) => product.id === id)?.name} close={() => setDesk(null)} />
+          searchFinished={search.data?.finished_at} productName={(id) => products.find((product) => product.id === id)?.name}
+          openProduction={(section) => { setDesk(null); setShowResults(section === 'results'); setShowSupervisor(section === 'manage'); list.refresh(); }}
+          close={() => setDesk(null)} />
       )}
-      {showResults && <OfficeResultsDialog products={results} loading={connected && list.data === undefined && !list.error} close={() => setShowResults(false)} />}
+      {showResults && <OfficeResultsDialog products={results} loading={connected && list.data === undefined && !list.error}
+        correctPdf={(product) => { setPdfDraft(reviewSavedPdf(product, true)); setShowResults(false); setShowPdfReview(true); }}
+        update={updateProduct} manage={() => { setShowResults(false); setShowSupervisor(true); }} close={() => setShowResults(false)} />}
+      {showSupervisor && <OfficeSupervisorDialog products={products}
+        failedPdf={failedPdf ? { filename: failedPdf.name, message: pdfError } : pdfDraft && !pdfDraft.saved ? { filename: pdfDraft.filename, message: pdfError || '읽은 내용을 확인하면 카드 제작을 시작해요.' } : null}
+        retryPdf={() => {
+          if (failedPdf) void upload(failedPdf, false);
+          else if (pdfDraft) { setShowSupervisor(false); setShowPdfReview(true); }
+        }}
+        pdfNeedsReview={Boolean(pdfDraft && !failedPdf)}
+        editPdf={(product) => {
+          setPdfDraft((previous) => previous?.id === product.id ? previous : reviewSavedPdf(product));
+          setShowSupervisor(false);
+          setShowPdfReview(true);
+        }}
+        update={updateProduct} close={() => setShowSupervisor(false)} />}
+      {showPdfReview && pdfDraft && <OfficeModal title="PDF 내용 확인" icon="doc" close={() => setShowPdfReview(false)}>
+        <OfficePdfReview key={pdfDraft.id} initial={pdfDraft} draftChanged={setPdfDraft} save={startPdf} close={() => setShowPdfReview(false)} />
+      </OfficeModal>}
     </main>
   );
 }

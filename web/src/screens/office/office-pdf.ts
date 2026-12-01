@@ -1,30 +1,67 @@
-import { studioFetch, type ExtractResult, type FormDef, type ProductDetail } from '../../studio/api';
-import { productInputBody, type ProductValues } from '../../studio/product-input';
+import { imageUrl, studioFetch, StudioError, type ExtractResult, type FormDef, type OfficePdfIdeas, type ProductDetail } from '../../studio/api';
+import { productInputBody, type ProductImage, type ProductValues } from '../../studio/product-input';
 
-function base64(file: File) {
+export interface OfficePdfDraft {
+  id: string;
+  filename: string;
+  values: ProductValues;
+  image: ProductImage | null;
+  ideas?: OfficePdfIdeas;
+  warnings: string[];
+  saved?: boolean;
+  corrected?: boolean;
+}
+
+const textValues = (values: Record<string, string | string[]>) => Object.fromEntries(Object.entries(values)
+  .map(([key, value]) => [key, Array.isArray(value) ? value.join('\n') : value]));
+
+export function base64(file: Blob) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
-    reader.onerror = () => reject(new Error('PDF를 읽지 못했어요.'));
+    reader.onerror = () => reject(new Error('파일을 읽지 못했어요.'));
     reader.readAsDataURL(file);
   });
 }
 
-export async function createOfficePdf(file: File, form: FormDef) {
+export async function readOfficePdf(file: File): Promise<OfficePdfDraft> {
   const photos = import('./office-pdf-image').then(({ embeddedProductPhoto }) => embeddedProductPhoto([file])).catch(() => null);
   const result = await studioFetch<ExtractResult>('/extract', {
-    method: 'POST', body: { files: [{ name: file.name.normalize('NFC'), data: await base64(file) }] },
+    method: 'POST', body: { office_pdf: true, files: [{ name: file.name.normalize('NFC'), data: await base64(file) }] },
   });
-  if (result.warnings.length) throw new Error('PDF에 확인이 필요한 내용이 있어 제작을 멈췄어요.');
-  const values: ProductValues = Object.fromEntries(Object.entries(result.values)
-    .map(([key, value]) => [key, Array.isArray(value) ? value.join('\n') : value]));
-  if (!values['제품명']?.trim() || !values['주요 특징']?.trim()) {
-    throw new Error('PDF에서 제품명과 소개 내용을 함께 찾지 못했어요.');
-  }
+  const values = textValues(result.values);
   values['콘텐츠 목적'] ||= '제품 소개';
-  const image = await photos;
-  const id = `pdf-${crypto.randomUUID().slice(0, 13)}`;
-  return studioFetch<ProductDetail>('/products', {
-    method: 'POST', body: { ...productInputBody(form, id, values, image ? [image] : []), office_preview: true },
-  });
+  return { id: `pdf-${crypto.randomUUID().slice(0, 13)}`, filename: file.name, values, warnings: result.warnings,
+    image: await photos, ideas: result.office_ideas };
+}
+
+export function reviewSavedPdf(product: ProductDetail, corrected = false): OfficePdfDraft {
+  const image = product.input.images.find(({ usage, kind }) => usage === '가능' && (!kind || kind === '제품'));
+  return { id: corrected ? `pdf-${crypto.randomUUID().slice(0, 13)}` : product.id, filename: image?.source || product.name, values: textValues(product.input.values),
+    image: image ? { ...image, kind: image.kind || '제품', preview: imageUrl(product.id, image.file) } : null,
+    warnings: [], ideas: product.office_ideas, saved: !corrected, corrected };
+}
+
+export function hasOfficePdfFacts(draft: OfficePdfDraft) {
+  return Boolean(draft.values['제품명']?.trim() && draft.values['주요 특징']?.trim());
+}
+
+export async function submitOfficePdf(draft: OfficePdfDraft, form: FormDef) {
+  let image = draft.image;
+  if (draft.corrected && image?.preview && !image.data) {
+    const response = await fetch(image.preview);
+    if (!response.ok) throw new Error('기존 사진을 읽을 수 없어요. 제품 사진을 다시 골라 주세요.');
+    image = { ...image, data: await base64(await response.blob()) };
+  }
+  const body = productInputBody(form, draft.id, draft.values, image ? [image] : []);
+  const path = `/products/${encodeURIComponent(draft.id)}`;
+  if (draft.saved) return studioFetch<ProductDetail>(`${path}/office-resume`, { method: 'POST', body });
+  try {
+    return await studioFetch<ProductDetail>('/products', { method: 'POST', body: { ...body, office_preview: true } });
+  } catch (error) {
+    if (!(error instanceof StudioError) || error.status !== 409) throw error;
+    const product = await studioFetch<ProductDetail>(path);
+    if (!product.office_preview?.pdf) throw error;
+    return product;
+  }
 }

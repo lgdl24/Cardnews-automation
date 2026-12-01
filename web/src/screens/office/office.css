@@ -288,3 +288,60 @@
   .office-employee-dialog { inset: auto 0 0; margin: 0 auto; width: 100%; max-height: min(72dvh, 650px); border-radius: 20px 20px 0 0; }
   .office-employee-dialog .office-dialog-inner { padding-bottom: max(19px, env(safe-area-inset-bottom)); }
 }
+
+/* Keep standard controls legible when the rest of the application uses the light theme. */
+.office-page {
+  --text: var(--office-ink); --text-2: var(--office-muted); --surface: var(--office-paper);
+  --surface-2: var(--office-surface); --surface-3: var(--office-accent-soft);
+  --line: var(--office-line); --line-strong: #5d6c94; --line-input: var(--office-input);
+  --accent: #a6d4ff; --accent-strong: #cee9ff; --accent-soft: var(--office-accent-soft); --accent-soft-fg: #d9eaff;
+}
+.office-dialog {
+  color-scheme: dark;
+}
+.office-dialog .btn-primary, .office-dialog .btn-primary:hover:not(:disabled), .office-dialog .btn-primary:active:not(:disabled) {
+  color: #fff;
+}
+.office-dialog .btn:disabled {
+  background: #293149; border-color: #596788; color: #bec8e0; opacity: 1;
+}
+.office-dialog :is(.btn, a, input, textarea, summary):focus-visible {
+  outline-color: var(--office-accent);
+}
+.office-controls { display: flex; flex-wrap: nowrap; gap: 7px; }
+.office-controls .btn { pointer-events: auto; }
+.office-review-state {
+  display: inline-block; padding: 2px 7px; margin: 4px 8px; border-radius: 6px;
+  color: #dce8ff; background: #354563; font-size: .76rem; font-weight: 650;
+}
+.office-supervisor, .office-review-form, .office-publish-review { display: grid; gap: 12px; margin-top: 16px; }
+.office-supervisor > section { display: grid; gap: 8px; }
+.office-supervisor h3, .office-supervisor h4, .office-publish-review h4 { margin: 0; }
+.office-supervisor h3 { font-size: 1.02rem; }
+.office-supervisor h3 span { color: var(--office-accent); font-size: .85rem; }
+.office-supervisor article { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--office-line); border-radius: 9px; background: var(--office-surface); }
+.office-supervisor article .office-review-state { justify-self: start; margin: 0; }
+.office-supervisor article > .btn { justify-self: start; }
+.office-review-check { display: flex; align-items: flex-start; gap: 8px; font-size: .875rem; line-height: 1.45; }
+.office-review-check input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: #879aff; }
+.office-review-check + .office-upload { margin-top: 8px; }
+.office-review-form .field small { color: var(--office-muted); }
+.office-review-photo { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.office-review-photo img { width: 82px; height: 82px; object-fit: contain; border-radius: 8px; background: #33405d; }
+.office-ideas { border: 1px solid var(--office-line); border-radius: 9px; background: var(--office-paper); }
+.office-ideas > summary { padding: 8px 10px; cursor: pointer; font-weight: 650; color: var(--office-ink); }
+.office-ideas > summary:hover { background: var(--office-surface); }
+.office-ideas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr)); gap: 11px; padding: 8px; font-size: .875rem; }
+.office-ideas-grid ol, .office-publish-cards, .office-review-issues { display: grid; gap: 7px; margin: 0; padding: 5px 8px 8px 27px; }
+.office-ideas-grid p, .office-publish-cards p { margin: 0; font-size: .84rem; }
+.office-publish-cards blockquote {
+  margin: 5px 0; padding-inline-start: 8px; border-inline-start: 2px solid var(--office-accent); color: var(--office-muted);
+}
+.office-publish-cards img { display: block; max-width: 100%; height: auto; margin: 5px 0; border-radius: 8px; }
+.office-results-dialog .ig-panel { margin-top: 12px; min-width: 0; }
+.office-production-actions { margin-top: 9px; }
+@media (max-width: 440px) {
+  .office-results-button.btn { gap: 4px; padding-inline: 7px; font-size: .75rem; }
+  .office-controls { gap: 4px; }
+  .office-controls .btn svg { width: 14px; height: 14px; }
+}

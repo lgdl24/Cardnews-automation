@@ -15,6 +15,7 @@ const { researchStatus, researchHistory } = require('./glowif-web');
 const brand = require('./brand');
 const { extractInput } = require('./extract-input');
 const { officePreviewPath, officePreviewOf } = require('./office-preview');
+const { officePdfIdeas } = require('./office-pdf-planning');
 const figmaPush = require('../figma-push');
 const { ROOT, readJson, parseInput, resolveDesign, designCatalog, moodInputOf } = require('./common');
 const { loadForm, renderInputMd } = require('./input-form');
@@ -317,6 +318,10 @@ function createStudio({
     const pngFiles = fs.existsSync(pngDir) ? fs.readdirSync(pngDir).filter((f) => /^card-\d{2}\.png$/.test(f)).sort() : [];
     const lastFinish = [...events].reverse().find((e) => e.event === 'job_finished');
     const preview = officePreviewOf(dir);
+    const busy = Boolean(jobStateOf(id) || aiRuns.get(id)?.running || bgRuns.get(id)?.running);
+    const officeAttention = preview && !busy && cards?.stage !== 'approved'
+      ? preview.notice || (preview.pending === 'design' ? '카드 디자인 작업이 중단됐어요. 저장한 카드에서 디자인을 다시 시작할 수 있어요.'
+        : cards?.stage !== 'copy' || pngFiles.length !== cards.cards?.length ? '자동 제작이 멈췄어요. 마지막으로 저장한 단계에서 이어갈 수 있어요.' : null) : null;
     return {
       id,
       name: (input.info['제품명'] || id).split('\n')[0],
@@ -331,6 +336,7 @@ function createStudio({
       png_count: pngFiles.length,
       ai_busy: Boolean(aiRuns.get(id)?.running || bgRuns.get(id)?.running),
       ...(preview ? { office_preview: preview } : {}),
+      ...(officeAttention ? { office_attention: officeAttention } : {}),
       last_job: lastFinish ? { kind: lastFinish.kind || null, ok: Boolean(lastFinish.ok), error_code: lastFinish.error_code || null, ts: lastFinish.ts } : null,
       instagram: publisher.summary(id),
       ...(glowif.source ? { glowif } : {}),
@@ -366,6 +372,7 @@ function createStudio({
     const aiBusy = Boolean((aiRuns.get(id) || {}).running) || Boolean((bgRuns.get(id) || {}).running);
     const dir = productDir(id);
     const glowif = glowifInfo(dir);
+    const office = officePreviewOf(dir);
     const aiPending = Boolean(glowif && stage === 'copy' && aiCards.appliedNumbers(dir, cards.cards || []).length !== 5);
     return {
       ai_busy: aiBusy,
@@ -381,7 +388,7 @@ function createStudio({
       can_revise_plan: !running && stage === 'plan' && !approvedCurrentPlan,
       can_select_design: !glowif && !running && stage === 'plan' && !approvedCurrentPlan,
       can_copy: !running && stage === 'plan' && Boolean(approvedCurrentPlan),
-      can_approve_final: !running && !aiBusy && !aiPending && stage === 'copy',
+      can_approve_final: !running && !aiBusy && !aiPending && !office?.notice && !office?.pending && stage === 'copy',
       can_revise_final: !running && !aiBusy && stage === 'copy',
       can_export: !running && !aiBusy && stage === 'approved',
       can_render: !running && (stage === 'copy' || stage === 'approved'),
@@ -411,6 +418,7 @@ function createStudio({
     return {
       ...productSummary(id),
       input: { values: inputValues(input), images: input.images, card_count: input.cardCount },
+      ...(officePreviewOf(dir)?.pdf ? { office_ideas: officePdfIdeas(input.info) } : {}),
       check,
       cards,
       validation,
@@ -518,6 +526,7 @@ function createStudio({
     const job = { status: 'running', product_id: id, kind, job_id: null, started_at: new Date().toISOString(), progress: [], revision };
     current = job;
     const note = (text) => job.progress.push({ ts: new Date().toISOString(), type: 'text', text });
+    const planning = kind === 'plan' || (kind === 'revise' && revision.stage === 'plan');
     // 구성안 작업 전에 브랜드 페이지 스냅샷 (작업 실행기는 웹에 접속하지 않고 저장된 파일만 읽음)
     Promise.resolve(kind === 'plan' ? prepareBrand(id, note) : null).then(() => runJob({
       kind,
@@ -540,10 +549,10 @@ function createStudio({
         job.summary = summary;
         lastJobs.set(id, { ...publicSummary(summary), status: 'done' });
         if (officePreview && !summary?.ok) {
-          pauseOfficePreview(id, kind === 'plan' ? 'PDF의 근거를 확인해 구성안을 완성하지 못했어요.' : '검증을 통과한 카드 이미지를 완성하지 못했어요.');
+          pauseOfficePreview(id, planning ? 'PDF의 근거를 확인해 구성안을 완성하지 못했어요.' : '검증을 통과한 카드 이미지를 완성하지 못했어요.');
           return;
         }
-        if (summary?.ok && officePreview && kind === 'plan') {
+        if (summary?.ok && officePreview && planning) {
           const validation = validateReport(id);
           if (!validation || validation.errors.length || validation.cautions.length) {
             pauseOfficePreview(id, '구성안에서 확인할 표현이나 근거가 있어요. 아래 검증 결과를 확인해 주세요.');
@@ -583,6 +592,48 @@ function createStudio({
 
   function pauseOfficePreview(id, memo) {
     fs.writeFileSync(previewFile(id), JSON.stringify({ pdf: officePreviewOf(productDir(id))?.pdf !== false, notice: memo }) + '\n');
+  }
+
+  function resumeOfficePreview(id, body) {
+    const product = productDetail(id);
+    const marker = product.office_preview;
+    if (!marker || !product.office_attention || product.running || product.queued || product.ai_busy) {
+      throw new HttpError(409, '멈춘 오피스 제작만 이어서 진행할 수 있어요.');
+    }
+    if (body.values !== undefined) {
+      if (!marker.pdf || !product.actions.can_edit_input) throw new HttpError(409, '이 단계에서는 PDF 입력을 바꿀 수 없어요.');
+      writeInput(id, body, { create: false });
+    }
+    if (product.stage === 'input') {
+      startOfficePreview(id);
+      return;
+    }
+
+    const valid = product.validation && !product.validation.errors.length && !product.validation.cautions.length;
+    const memo = String(body.memo || '').trim().slice(0, 500);
+    const stage = product.stage === 'plan' ? 'plan' : 'final';
+    const revision = { stage, cards: [], types: ['ETC'], memo: memo || '검증 결과와 원문 근거를 다시 확인하고 이 단계의 오류를 수정해 주세요.' };
+    const clear = () => fs.writeFileSync(previewFile(id), JSON.stringify({ pdf: marker.pdf, notice: null }) + '\n');
+    try {
+      if (product.stage === 'plan' && valid && !memo) {
+        startJob(id, 'copy', null, { officePreview: true, beforeStart: () => {
+          if (product.actions.can_approve_plan) appendEvent(id, 'plan_approved', { approved_by: 'automation' });
+        } });
+        clear();
+      } else if (product.stage === 'copy' && valid && !memo) {
+        if (product.png_count !== product.card_count && !renderProduct(id).ok) {
+          throw new HttpError(422, '저장된 문구로 카드를 다시 출력하지 못했어요.');
+        }
+        clear();
+        if (aiAuto) startAiCard(id, null, { stale: true, watchOffice: true });
+      } else {
+        startJob(id, 'revise', revision, { officePreview: true, beforeStart: () => appendEvent(id, 'revision_requested', revision) });
+        clear();
+      }
+    } catch (error) {
+      pauseOfficePreview(id, error.message);
+      throw error;
+    }
   }
 
   function startResearchCards(id) {
@@ -651,6 +702,12 @@ function createStudio({
     for (const p of prepared) if (p.data) fs.writeFileSync(path.join(dir, 'images', p.file), p.data);
     values['이미지'] = prepared.map(({ file, desc, source, usage, kind }) => ({ file, desc, source, usage, kind }));
     fs.writeFileSync(path.join(dir, 'input.md'), renderInputMd(values, form));
+  }
+
+  function renderProduct(id) {
+    if (renderFn) return renderFn(id);
+    const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'render.js'), id, '--no-log'], { encoding: 'utf8', env: scriptEnv() });
+    return { ok: r.status === 0, output: `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n').slice(-4) };
   }
 
   // ── 내보내기 (결과 보기 웹 데이터)
@@ -734,11 +791,23 @@ function createStudio({
         : [],
     };
   }
-  function startAiCard(id, card, { stale = false } = {}) {
+  function startAiCard(id, card, { stale = false, watchOffice = false } = {}) {
+    const office = watchOffice && officePreviewOf(productDir(id));
+    if (office) fs.writeFileSync(previewFile(id), JSON.stringify({ pdf: office.pdf, notice: null, pending: 'design' }) + '\n');
     const run = { card: card || null, auto: stale, started_at: new Date().toISOString(), finished_at: null, running: true, ok: null, lines: [] };
     aiRuns.set(id, run);
     const onLine = (line) => { if (line.trim()) run.lines.push(line.trim()); if (run.lines.length > 50) run.lines.shift(); };
-    const done = (r) => Object.assign(run, { running: false, ok: Boolean(r && r.ok), finished_at: new Date().toISOString() });
+    const done = (r) => {
+      let ok = Boolean(r && r.ok);
+      if (office) {
+        const dir = productDir(id);
+        const cards = readJsonSafe(path.join(dir, 'cards.json'))?.cards || [];
+        ok = ok && cards.length > 0 && aiCards.appliedNumbers(dir, cards).length === cards.length;
+        if (ok) fs.writeFileSync(previewFile(id), JSON.stringify({ pdf: office.pdf, notice: null }) + '\n');
+        else pauseOfficePreview(id, 'GPT 카드 디자인을 모두 완성하지 못했어요. 저장된 기본 카드에서 디자인을 이어갈 수 있어요.');
+      }
+      Object.assign(run, { running: false, ok, finished_at: new Date().toISOString() });
+    };
     const exec = aiCardFn || ((pid, { card: c, stale: st }) => new Promise((resolve) => {
       const args = [path.join(root, 'scripts', 'ai-card.js'), pid, ...(c ? ['--card', String(c)] : []), ...(st ? ['--stale'] : [])];
       const child = spawn(process.execPath, args, { env: scriptEnv() });
@@ -749,7 +818,7 @@ function createStudio({
       child.on('error', (e) => { onLine(`[오류] ${e.message}`); resolve({ ok: false }); });
       child.on('close', (code) => { if (buf) onLine(buf); resolve({ ok: code === 0, code }); });
     }));
-    Promise.resolve(exec(id, { card, stale, onLine })).then(done, (e) => { onLine(`[오류] ${e.message}`); done({ ok: false }); });
+    Promise.resolve().then(() => exec(id, { card, stale, onLine })).then(done, (e) => { onLine(`[오류] ${e.message}`); done({ ok: false }); });
   }
   // 문구·출력 작업이 성공하면 제작 방식별로 필요한 GPT 카드를 뒤에서 만들어요.
   function autoAiCard(id) {
@@ -757,7 +826,7 @@ function createStudio({
     const cards = readJsonSafe(path.join(productDir(id), 'cards.json'));
     if (!cards || cards.stage !== 'copy' || !Array.isArray(cards.cards)) return;
     if (!aiCards.staleTargets(productDir(id), cards.cards).length) return;
-    startAiCard(id, null, { stale: true });
+    startAiCard(id, null, { stale: true, watchOffice: Boolean(officePreviewOf(productDir(id))) });
   }
 
   // ── 무드 '브랜드' (scripts/lib/brand.js)
@@ -1014,8 +1083,9 @@ function createStudio({
     if (method === 'POST' && parts[0] === 'extract' && parts.length === 1) {
       const body = await readBody(req);
       try {
-        const r = await (extractFn || extractInput)({ files: body.files, bin });
-        return send(res, 200, r);
+        const officePdf = body.office_pdf === true;
+        const r = await (extractFn || extractInput)({ files: body.files, bin, officePdf });
+        return send(res, 200, officePdf ? { ...r, office_ideas: officePdfIdeas(r.values) } : r);
       } catch (e) {
         throw new HttpError(e.status || 422, e.message);
       }
@@ -1056,6 +1126,10 @@ function createStudio({
       }
 
       const detail = () => productDetail(id);
+      if (method === 'POST' && parts[2] === 'office-resume' && parts.length === 3) {
+        resumeOfficePreview(id, (await readBody(req)) || {});
+        return send(res, 202, detail());
+      }
       if (method === 'PUT' && parts[2] === 'input' && parts.length === 3) {
         const body = await readBody(req);
         if (!detail().actions.can_edit_input) throw new HttpError(409, '구성안을 만든 뒤에는 입력을 고칠 수 없어요');
@@ -1097,7 +1171,8 @@ function createStudio({
       }
       if (method === 'POST' && parts[2] === 'approve' && parts.length === 3) {
         const body = await readBody(req);
-        const a = detail().actions;
+        const product = detail();
+        const a = product.actions;
         if (body.stage === 'plan') {
           if (!a.can_approve_plan) throw new HttpError(409, '승인할 구성안이 없어요');
           appendEvent(id, 'plan_approved', { approved_by: 'human' });
@@ -1107,6 +1182,10 @@ function createStudio({
         }
         if (body.stage === 'final') {
           if (!a.can_approve_final) throw new HttpError(409, a.ai_pending ? 'Glowif GPT 디자인 카드 5장이 모두 준비되어야 최종 승인할 수 있어요' : '최종 승인할 카드가 없어요');
+          if (product.office_preview && (!product.validation || product.validation.errors.length || product.validation.cautions.length ||
+              !product.card_count || product.png_count !== product.card_count)) {
+            throw new HttpError(422, '원문 근거와 모든 카드 이미지를 확인한 뒤에 승인할 수 있어요.');
+          }
           const file = path.join(productDir(id), 'cards.json');
           const data = readJson(file);
           data.stage = 'approved';
@@ -1262,10 +1341,7 @@ function createStudio({
       }
       if (method === 'POST' && parts[2] === 'render' && parts.length === 3) {
         if (!detail().actions.can_render) throw new HttpError(409, '문구를 만든 뒤, 작업이 없을 때 다시 출력할 수 있어요');
-        const result = renderFn ? renderFn(id) : (() => {
-          const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'render.js'), id, '--no-log'], { encoding: 'utf8', env: scriptEnv() });
-          return { ok: r.status === 0, output: `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n').slice(-4) };
-        })();
+        const result = renderProduct(id);
         return send(res, result.ok ? 200 : 422, { ...(result.ok ? {} : { error: `카드를 출력하지 못했어요: ${(result.output || []).slice(-1).join('') || '스크립트 오류'}` }), render: result, product: detail() });
       }
       if (method === 'POST' && parts[2] === 'export' && parts.length === 3) {
