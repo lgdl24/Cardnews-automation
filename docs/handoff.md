@@ -8,7 +8,7 @@
 
 | 날짜 | 도구 | 이슈·브랜치 | 바뀐 점 |
 |---|---|---|---|
-| 2026-12-01 | Codex | #142 · `feat/142-glowif-web-research` | 작업실 Glowif 검색 버튼과 KT 새벽 작업이 같은 Codex 웹 검색·후보 저장을 사용해요. 한 번에 제품 최대 3개·후기 제품당 4건, 최근 본 상품은 14일 제외, 여러 소구점은 다음 실행에 이어 써요. |
+| 2026-12-01 | Codex | #142 · [PR #143](https://github.com/lgdl24/Cardnews-automation/pull/143) | 작업실 Glowif 검색 버튼과 KT 새벽 작업이 같은 Codex 웹 검색·후보 저장을 사용해요. 한 번에 제품 최대 3개·후기 제품당 4건, 최근 본 상품은 14일 제외, 여러 소구점은 다음 실행에 이어 써요. |
 | 2026-11-24 | Claude | #138 · `fix/138-ig-media-group` | **KT 인스타 게시 이미지 403**: `ig-fixed-media.js`가 `fs.copyFile`로 JPEG를 공개 폴더(`ig-media`, cardnews-media)에 복사하면 제품 폴더 그룹(cardnews-data)이 따라와 웹 게이트웨이가 못 읽음 → "고정 공개 주소에서 게시 이미지를 읽지 못했어요". 새 파일로 쓰고 `inheritGroup`으로 폴더 그룹을 따르게 함 |
 | 2026-11-24 | Claude | #136 · `fix/136-export-publish-perms` | **KT 내보내기·인스타 게시**: ① 웹 데이터 `project.schema.json`의 template이 기본 템플릿만 받아 브랜드 무드 `question`(#114) 카드가 있으면 "스키마 검사 실패" → 디자인 묶음 전용 템플릿 허용·이름표 추가, `templates.json`과 어긋나면 테스트 실패. ② Node `copyFileSync`·`cpSync`·`renameSync`가 임시 폴더(cardnews-web) 그룹을 가져와 제품 폴더 그룹 상속(cardnews-data)이 무시 → 게시 서비스가 `cards.json`을 못 읽어 "카드 데이터가 없어요". `common.inheritGroup`으로 작업 반영·AI 카드·AI 배경·Glowif 뒤 폴더 그룹으로 맞춤. 서버 기존 파일은 `chgrp -R cardnews-data`로 바로잡음 |
 | 2026-11-24 | Claude | #134 · `fix/134-render-cutout` | **최종 카드 제품 사진 누끼**: 누끼를 AI 배경 요청에만 써서 흰 배경 사진이 카드에 흰 사각형째로 얹혔음. `render.js`가 투명하지 않은 제품 사진의 누끼를 `output/cutout/<파일>_png.png`로 만들어 카드에 씀(원본보다 새로우면 재사용, 이미 투명하면 원본). 원본 `images/`는 그대로 |
@@ -21,7 +21,7 @@
 
 ## 현재 작업 — Glowif 공개 후기 검색 #142 (Codex, 2026-12-01)
 
-- [이슈 #142](https://github.com/lgdl24/Cardnews-automation/issues/142), `feat/142-glowif-web-research`, 시작점 `ef8236b`. [기능 안내](glowif.md)와 [KT 운영 안내](kt-studio-deployment.md#glowif-하루-한-번-129142)를 참고해요.
+- [이슈 #142](https://github.com/lgdl24/Cardnews-automation/issues/142) · [PR #143](https://github.com/lgdl24/Cardnews-automation/pull/143) · [노션 작업](https://app.notion.com/p/4296bcfa1f8a81139df2ce06f15d0518). `feat/142-glowif-web-research`, 시작점 `ef8236b`. [기능 안내](glowif.md)와 [KT 운영 안내](kt-studio-deployment.md#glowif-하루-한-번-129142)를 참고해요.
 - 작업실 버튼과 새벽 타이머는 `scripts/glowif.js`의 같은 검색 흐름을 실행해요. 이전 서비스의 ZIP 인자는 호환하고, 새로운 서비스 파일은 ZIP 조건을 제거해요. 기존 실행 시간(04:13±10분)은 유지해요.
 - 제품 최대 3개·후기 제품당 4건, 최근 검토 상품 14일 제외, 최근 30일 근거, 후기 5건·상품 3개 기준이에요. 저장한 후보를 다음 실행에 사용하고, 같은 불편·사용 상황 및 동시 실행을 막아요. 검토용 초안은 기존 제작 단계로 넘겨요.
 - 실제 Codex 검색을 세 번 실행해 직전에 확인한 상품을 제외하고 매번 상품 3개를 골랐어요. 마지막 실행에서는 [Target 공개 후기](https://www.target.com/p/-/A-94796929) 4건에서 서로 다른 소구점 4개를 보관했어요. 같은 불편이 여러 상품에서 나온 근거는 아직 부족해 초안을 건너뛰었어요.
