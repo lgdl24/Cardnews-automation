@@ -24,9 +24,10 @@ interface Props {
   upload: (file: File) => void;
   search: (() => void) | null;
   searchFinished?: string | null;
+  productName: (id: string) => string | undefined;
 }
 
-export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search, searchFinished }: Props) {
+export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search, searchFinished, productName }: Props) {
   const title = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const isMaterials = employee.id === 'materials';
@@ -76,8 +77,11 @@ export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search
             </label>
           ) : <p className="office-muted">작업실에 연결되면 PDF를 올릴 수 있어요.</p>)}
           {employee.id === 'research' && !tasks.length && !search && <p className="office-muted">후기 검색 연결을 확인하고 있어요.</p>}
-          {search && !tasks.length && <button type="button" className="btn btn-primary" onClick={search}>후기 검색하고 카드 만들기</button>}
-          {employee.id === 'research' && search && <GlowifResearchHistory updated={searchFinished} />}
+          {search && !tasks.length && <>
+            <p className="office-muted">공개 후기를 조사해 가상 제품을 기획하고 카드뉴스를 만들어요.</p>
+            <button type="button" className="btn btn-primary" onClick={search}>후기 검색하고 카드 만들기</button>
+          </>}
+          {employee.id === 'research' && search && <GlowifResearchHistory updated={searchFinished} productName={productName} />}
         </section>
       </div>
     </dialog>

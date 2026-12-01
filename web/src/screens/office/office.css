@@ -134,6 +134,24 @@
   padding: 0 4px; font-size: .73rem; background: var(--office-accent-soft); color: var(--office-accent);
 }
 .office-live-progress { position: absolute; z-index: 2; top: max(89px, calc(env(safe-area-inset-top) + 70px)); left: 22px; width: min(370px, calc(100% - 44px)); pointer-events: none; }
+.office-entry {
+  display: grid; gap: 7px; width: fit-content; max-width: 100%; padding: 9px 11px;
+  border: 1px solid #52658e; border-radius: 13px; background: var(--office-glass); box-shadow: var(--office-shadow);
+}
+.office-entry > strong { color: var(--office-muted); font-size: .78rem; }
+.office-speech + .office-entry { margin-top: 6px; }
+.office-entry > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.office-entry button {
+  display: inline-flex; align-items: center; gap: 5px; pointer-events: auto; padding: 6px 8px;
+  border: 1px solid var(--office-line); border-radius: 8px; background: var(--office-surface); color: var(--office-ink); font-size: .8rem;
+}
+.office-entry button:hover { background: var(--office-accent-soft); border-color: var(--office-accent); }
+.office-entry button svg { color: var(--office-accent); }
+.office-handoff-note {
+  display: flex; align-items: center; gap: 7px; margin: 5px 0; padding: 6px 9px; border-radius: 9px;
+  border: 1px solid #6c6689; background: var(--office-glass); color: #f4deab; font-size: .76rem; line-height: 1.4;
+}
+.office-handoff-note svg { flex: none; }
 .office-speech {
   display: flex; gap: 9px; position: relative; padding: 9px 12px; border-radius: 13px;
   border: 1px solid #52658e; background: var(--office-glass);
@@ -247,6 +265,11 @@
 .office-dialog .office-state[data-state="queued"] { color: #f5d9b2; background: #51442f; }
 .office-dialog .fold { --line: var(--office-line); --text: var(--office-ink); --text-2: var(--office-muted); --surface: var(--office-paper); }
 .office-dialog .fold a { color: var(--office-accent); }
+.office-dialog .glowif-history {
+  --history-ink: var(--office-ink); --history-muted: var(--office-muted); --history-line: var(--office-line);
+  --history-base: var(--office-paper); --history-card: var(--office-surface); --history-hover: var(--office-accent-soft);
+  --history-link: var(--office-accent);
+}
 @media (max-width: 950px) {
   .office-map { display: none; }
 }

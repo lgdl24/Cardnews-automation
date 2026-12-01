@@ -89,7 +89,8 @@ export function OfficeResultsDialog({ products, loading, close }: Props) {
             </div>
             <h3>{selected.name}</h3>
             <span className="office-result-source">{sourceLabel(selected)}</span>
-            {selected.glowif?.run_id && preview === null && <GlowifResearchHistory runId={selected.glowif.run_id} />}
+            {selected.glowif?.run_id && preview === null && <GlowifResearchHistory runId={selected.glowif.run_id}
+              productName={(id) => id === selected.id ? selected.name : undefined} />}
             {downloadError && <p role="alert">{downloadError}</p>}
             {detail.error ? <p role="alert">카드 이미지를 불러오지 못했어요.</p>
               : !result ? <p role="status">카드 이미지를 불러오고 있어요.</p>

@@ -6,7 +6,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Desk } from './OfficeFurnishings';
 import { OfficeCharacter } from './OfficeCharacter';
 import { OfficeArchitecture } from './OfficeArchitecture';
-import { employees, type EmployeeId, type EmployeeStatus } from './office-model';
+import { OfficeHandoffDocument, type HandoffProgress, type OfficeHands } from './OfficeHandoffMotion';
+import { employees, type EmployeeId, type EmployeeStatus, type OfficeHandoff } from './office-model';
 
 type SceneProps = {
   room: EmployeeId | 'overview';
@@ -15,6 +16,7 @@ type SceneProps = {
   labelFor: (id: EmployeeId) => HTMLButtonElement | undefined;
   reset: number;
   reducedMotion: boolean;
+  handoff?: OfficeHandoff;
   fallback: ReactNode;
 };
 
@@ -109,9 +111,10 @@ function CameraControls({ reset, room, reducedMotion }: Pick<SceneProps, 'reset'
   return null;
 }
 
-function Station({ employee, status, select, labelFor, reducedMotion }: {
+function Station({ employee, status, select, labelFor, reducedMotion, handoff, hands, progress }: {
   employee: (typeof employees)[number]; status: EmployeeStatus;
-} & Pick<SceneProps, 'select' | 'labelFor' | 'reducedMotion'>) {
+  hands: OfficeHands; progress: HandoffProgress;
+} & Pick<SceneProps, 'select' | 'labelFor' | 'reducedMotion' | 'handoff'>) {
   const labelAnchor = useRef<Group>(null);
   const hovered = useRef(false);
   const screen = useRef(new Vector3());
@@ -139,13 +142,17 @@ function Station({ employee, status, select, labelFor, reducedMotion }: {
     onPointerOut={() => { hovered.current = false; gl.domElement.style.cursor = ''; }}>
     <Desk employee={employee} active={active} select={() => select(employee.id)} />
     <Suspense fallback={null}>
-      <OfficeCharacter employee={employee} status={status} select={() => select(employee.id)} reducedMotion={reducedMotion} labelAnchor={labelAnchor} />
+      <OfficeCharacter employee={employee} status={status} select={() => select(employee.id)} reducedMotion={reducedMotion}
+        labelAnchor={labelAnchor} transfer={handoff} progress={progress} hands={hands} />
     </Suspense>
     <pointLight position={[.34, 1.51, -.28]} intensity={active ? 4.3 : 2.4} color={employee.color} distance={3.1} decay={2} />
   </group>;
 }
 
-export default function OfficeScene({ room, statuses, select, labelFor, reset, reducedMotion, fallback }: SceneProps) {
+export default function OfficeScene({ room, statuses, select, labelFor, reset, reducedMotion, fallback, handoff }: SceneProps) {
+  const hands = useRef<OfficeHands['current']>({});
+  const progress = useRef(0);
+  const transfer = reducedMotion ? undefined : handoff;
   return (
     <Canvas shadows="percentage" frameloop="demand" dpr={[1, 1.4]} camera={{ fov: 42, near: .12, far: 175 }}
       gl={{ toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.04 }} fallback={fallback}>
@@ -162,7 +169,10 @@ export default function OfficeScene({ room, statuses, select, labelFor, reset, r
       <OfficeEnvironment />
       <CameraControls reset={reset} room={room} reducedMotion={reducedMotion} />
       <Suspense fallback={null}><OfficeArchitecture /></Suspense>
-      {employees.map((employee) => <Station key={employee.id} employee={employee} status={statuses[employee.id]} select={select} labelFor={labelFor} reducedMotion={reducedMotion} />)}
+      {employees.map((employee) => <Station key={employee.id} employee={employee} status={statuses[employee.id]} select={select}
+        labelFor={labelFor} reducedMotion={reducedMotion} progress={progress} hands={hands}
+        handoff={transfer && (transfer.from === employee.id || transfer.to === employee.id) ? transfer : undefined} />)}
+      {transfer && <OfficeHandoffDocument key={transfer.id} transfer={transfer} progress={progress} hands={hands} />}
     </Canvas>
   );
 }

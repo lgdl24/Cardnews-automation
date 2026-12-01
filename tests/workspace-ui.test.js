@@ -110,8 +110,9 @@ test('office roles show only active work and the full viewport is preserved', as
  await capture(page, 'office-results-mobile');
 });
 
-test('live Glowif search closes the staff dialog while the research status remains visible', async (t) => {
+test('후기 시작 창에서 조사 기록 카드와 출처를 읽고 후기 기획안을 카드 제작에 전달해요', async (t) => {
  let requested = 0;
+ let delivered = false;
  const page = await open(t, '/office', { width: 320, studio: async (route) => {
   const request = route.request();
   const pathname = new URL(request.url()).pathname;
@@ -120,21 +121,50 @@ test('live Glowif search closes the staff dialog while the research status remai
    selection: '근거가 부족해 가상 기획으로 제작했어요.',
    queries: ['최근 스킨케어 후기'], checked_products: [{ brand: 'Fixture', name: '시험 스킨케어', url: 'https://beauty.example.com/p/1' }],
    findings: [{ product: '시험 스킨케어', date: '2026-11-29', url: 'https://reviews.example.com/r/1', note: '용기를 휴대하기 번거로웠어요.', issue: '용기 보관', context: '이동하거나 휴대함' }],
+  }, {
+   run_id: 'abcdef012346', started_at: '2026-11-30T03:00:00Z', status: 'skipped', products: 3,
+   queries: [], checked_products: [], findings: [],
+  }] } });
+  if (pathname.endsWith('/products') && delivered) return route.fulfill({ json: { products: [{
+   ...product, id: 'research-result', name: '시험용 가상 제품', stage: 'plan', running: true, office_preview: { pdf: false, notice: null },
   }] } });
   if (!pathname.endsWith('/glowif/research')) return studioMock(route);
   if (request.method() === 'POST') { requested++; assert.equal(request.postDataJSON().make_cards, true); }
-  return route.fulfill({ json: { status: requested ? 'running' : 'idle' } });
+  return route.fulfill({ json: delivered ? { status: 'created', draft_id: 'research-result' } : { status: requested ? 'running' : 'idle' } });
  } });
  await office2D(page);
- const research = await openOfficeDesk(page, '후기 조사', 'research');
- await research.getByText('후기 조사 기록', { exact: true }).click();
- await research.getByText('근거가 부족해 가상 기획으로 제작했어요.').waitFor();
+ await page.locator('.office-entry').getByRole('button', { name: '후기로 시작' }).click();
+ const research = page.getByRole('dialog', { name: '후기로 시작' });
+ const history = research.locator('.glowif-history > summary');
+ await history.hover();
+ const contrast = await history.evaluate((element) => {
+  const colors = [getComputedStyle(element).color, getComputedStyle(element).backgroundColor];
+  const luminance = (value) => value.match(/\d+/g).slice(0, 3).map(Number)
+   .map((n) => n / 255).map((n) => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4)
+   .reduce((sum, n, i) => sum + n * [.2126, .7152, .0722][i], 0);
+  const [a, b] = colors.map(luminance).sort((x, y) => y - x);
+  return (a + .05) / (b + .05);
+ });
+ assert.ok(contrast >= 4.5, `hover contrast: ${contrast}`);
+ await history.click();
+ const cards = research.getByRole('list', { name: '후기 조사 목록' }).getByRole('button');
+ await cards.last().waitFor();
+ assert.equal(await cards.count(), 2);
+ const first = cards.first();
+ await first.click();
+ await research.getByText('확인한 후기에서 반복되는 불편을 충분히 찾지 못해', { exact: false }).waitFor();
+ assert.equal(await research.getByText('최근 스킨케어 후기', { exact: true }).isVisible(), false);
+ await research.getByText('사용한 검색어 1개', { exact: true }).click();
  await research.getByText('최근 스킨케어 후기', { exact: false }).waitFor();
- assert.equal(await research.getByRole('link', { name: '시험 스킨케어 · 2026-11-29' }).getAttribute('href'), 'https://reviews.example.com/r/1');
+ assert.equal(await research.getByRole('link', { name: '원문 후기 보기' }).getAttribute('href'), 'https://reviews.example.com/r/1');
+ await research.getByRole('button', { name: '조사 목록', exact: true }).click();
+ await page.waitForFunction(() => document.activeElement?.classList.contains('glowif-run-card'));
  await research.getByRole('button', { name: '후기 검색하고 카드 만들기' }).click();
  await research.waitFor({ state: 'hidden' });
  await page.locator('.office-speech').getByText('후기를 읽고', { exact: false }).waitFor();
  assert.equal(requested, 1);
+ delivered = true;
+ await page.locator('.office-handoff-note[data-from="research"][data-to="production"]').waitFor({ timeout: 14000 });
  await noOverflow(page);
 });
 
@@ -177,14 +207,16 @@ test('selecting one PDF hands off the actual stages and sends five images to res
   return studioMock(route);
  } });
  await office2D(page);
- const materials = await openOfficeDesk(page, '자료 담당', 'materials');
+ const materials = await openOfficeDesk(page, 'PDF로 시작', 'materials');
  await materials.locator('input[type=file]').setInputFiles({ name: 'sample.pdf', mimeType: 'application/pdf', buffer: pdf });
  await materials.waitFor({ state: 'hidden' });
  await page.locator('.office-speech').getByText('PDF에서 제품 설명과 사진을 읽고 있어요.').waitFor();
  release();
  await page.locator('.office-handoff [aria-current]').getByText('표현 검토').waitFor();
+ await page.locator('.office-handoff-note[data-from="materials"][data-to="compliance"]').waitFor();
  phase = 'plan';
  await page.locator('.office-handoff [aria-current]').getByText('카드 제작').waitFor();
+ await page.locator('.office-handoff-note[data-from="compliance"][data-to="production"]').waitFor();
  phase = 'copy';
  await page.getByText('카드 이미지를 결과물에 보냈어요.').waitFor();
  assert.equal(await page.getByRole('dialog').count(), 0);

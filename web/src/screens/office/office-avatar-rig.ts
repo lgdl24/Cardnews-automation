@@ -109,5 +109,13 @@ export function makeOfficeAvatar(asset: GLTF, height: number, outfit: Texture | 
 
   const desk = bones.map(capture);
   restore(idle);
-  return { scene, fit, bones, idle, desk, typing, mixer, walk, costume, head };
+  const receivingHand = named.get('RightHand')!;
+  const upperArm = named.get('RightArm')!;
+  const forearm = named.get('RightForeArm')!;
+  aim(upperArm, forearm, new Vector3(-.33, -.34, .89));
+  aim(forearm, receivingHand, new Vector3(.18, .24, .95));
+  aim(receivingHand, named.get('RightHandMiddle1')!, new Vector3(.08, -.09, 1));
+  const passingArm = [upperArm, forearm, receivingHand].map((bone) => ({ bone, reach: bone.quaternion.clone() }));
+  restore(idle);
+  return { scene, fit, bones, idle, desk, typing, mixer, walk, costume, head, receivingHand, passingArm };
 }

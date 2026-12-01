@@ -5,14 +5,16 @@ import { studioFetch, usePolling, useStudioStatus, type ProductSummary, type Glo
 import { OfficeWorkDialog, type OfficeTask } from './OfficeWorkDialog';
 import { OfficeResultsDialog, isOfficeResult } from './OfficeResultsDialog';
 import { createOfficePdf } from './office-pdf';
-import { employees, employeeStatusLabel, type EmployeeId, type EmployeeStatus } from './office-model';
+import { employees, employeeName, employeeStatusLabel, type EmployeeId, type EmployeeStatus } from './office-model';
+import { officeWorking as working, useOfficeHandoffs } from './useOfficeHandoffs';
 import './office.css';
 
 const OfficeScene = lazy(() => import('./OfficeScene'));
 type Room = EmployeeId | 'overview';
 const pdfSteps = ['materials', 'compliance', 'production'] as const;
-const working = (item: ProductSummary) => item.running || item.queued || item.ai_busy;
 const stageOwner = (item: ProductSummary) => item.stage === 'input' ? 'compliance' : 'production';
+const startWays = employees.filter(({ id }) => id === 'materials' || id === 'research');
+const noProducts: ProductSummary[] = [];
 
 class SceneBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -44,8 +46,14 @@ export function OfficePage() {
     () => connected ? studioFetch<GlowifResearchStatus>('/glowif/research') : Promise.resolve(null),
     [connected], (value) => value?.status === 'running' ? 2000 : value ? 12000 : null,
   );
+  const draftId = search.data?.draft_id;
+  const refreshProducts = list.refresh;
+  useEffect(() => {
+    if (draftId) refreshProducts();
+  }, [draftId, refreshProducts]);
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const products = list.data?.products ?? [];
+  const products = list.data?.products ?? noProducts;
+  const handoff = useOfficeHandoffs(latest, products, search.data, !flat && !reducedMotion);
   const results = products.filter(isOfficeResult);
   const hit = products.find((item) => item.id === latest);
   const activeEmployee = employees.find((employee) => employee.id === desk);
@@ -59,7 +67,7 @@ export function OfficePage() {
   for (const item of products.filter(working)) {
     const owner = stageOwner(item);
     const message = item.queued ? '작업 차례를 기다리고 있어요.'
-      : owner === 'compliance' ? item.office_preview?.pdf ? '자료 담당에게 받은 PDF의 근거와 구성안을 확인하고 있어요.' : '입력 근거와 구성안을 확인하고 있어요.'
+      : owner === 'compliance' ? item.office_preview?.pdf ? 'PDF에서 읽은 내용과 구성안의 근거를 확인하고 있어요.' : '입력 근거와 구성안을 확인하고 있어요.'
         : item.ai_busy ? '카드 디자인을 완성하고 있어요.' : '검토한 구성안을 받아 문구와 카드 이미지를 만들고 있어요.';
     tasks[owner].push({ id: item.id, title: item.name, message, state: item.queued ? 'queued' : 'running' });
   }
@@ -163,19 +171,28 @@ export function OfficePage() {
           <Icon name="layers" size={17} /> 결과물{results.length > 0 && <span aria-hidden="true">{results.length}</span>}
         </button>
       </div>
-      <div className="office-live-progress" aria-live="polite" aria-atomic="true">
+      <div className="office-live-progress">
           {banner && (
-            <div className="office-speech" data-working={Boolean(task)} data-error={Boolean(notice)}>
+            <div className="office-speech" role="status" data-working={Boolean(task)} data-error={Boolean(notice)}>
               <span className="office-speech-dot" />
               <div><strong>{speakerName}</strong><p>{banner}</p></div>
             </div>
           )}
+          {!task && <div className="office-entry">
+            <strong>카드뉴스 만들기</strong>
+            <div>{startWays.map((employee) => <button type="button" key={employee.id} onClick={() => setDesk(employee.id)}>
+              <Icon name={employee.icon} size={16} /> {employee.name}
+            </button>)}</div>
+          </div>}
+          {handoff && <p className="office-handoff-note" role="status" data-from={handoff.from} data-to={handoff.to}>
+            <Icon name="doc" size={15} /> {employeeName(handoff.from)} → {employeeName(handoff.to)} · {handoff.item} 전달
+          </p>}
           {activeIndex >= 0 && (
             <ol className="office-handoff" aria-label="PDF 제작 진행">
               {pdfSteps.map((id, index) => (
                 <li key={id} aria-current={activeIndex === index ? 'step' : undefined} data-complete={activeIndex > index}>
                   {activeIndex > index && <Icon name="check" size={12} />}
-                  {employees.find((employee) => employee.id === id)?.name}
+                  {employeeName(id)}
                 </li>
               ))}
             </ol>
@@ -185,7 +202,7 @@ export function OfficePage() {
         {flat ? planView : (
           <SceneBoundary fallback={planView}>
             <Suspense fallback={<p className="office-scene-message" role="status">사무실을 불러오는 중이에요.</p>}>
-              <OfficeScene room={room} statuses={statuses} select={setDesk} labelFor={labelFor} reset={reset} reducedMotion={reducedMotion} fallback={planView} />
+              <OfficeScene room={room} statuses={statuses} select={setDesk} labelFor={labelFor} reset={reset} reducedMotion={reducedMotion} handoff={handoff} fallback={planView} />
             </Suspense>
           </SceneBoundary>
         )}
@@ -238,7 +255,7 @@ export function OfficePage() {
       {activeEmployee && (
         <OfficeWorkDialog key={activeEmployee.id} employee={activeEmployee} tasks={tasks[activeEmployee.id]} ready={connected}
           upload={upload} search={activeEmployee.id === 'research' && search.data ? startLiveSearch : null}
-          searchFinished={search.data?.finished_at} close={() => setDesk(null)} />
+          searchFinished={search.data?.finished_at} productName={(id) => products.find((product) => product.id === id)?.name} close={() => setDesk(null)} />
       )}
       {showResults && <OfficeResultsDialog products={results} loading={connected && list.data === undefined && !list.error} close={() => setShowResults(false)} />}
     </main>

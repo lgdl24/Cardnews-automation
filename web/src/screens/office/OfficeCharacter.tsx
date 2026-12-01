@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useLoader, useThree } from '@react-three/fiber';
-import { Euler, Group, Quaternion, SRGBColorSpace, TextureLoader } from 'three';
+import { Euler, Group, Quaternion, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
 import manUrl from './assets/man.glb?url';
 import womanUrl from './assets/woman.glb?url';
 import slateUrl from './assets/slate.webp?url';
 import plumUrl from './assets/plum.webp?url';
 import { deskSeat, useOfficeAsset } from './office-assets';
 import { makeOfficeAvatar } from './office-avatar-rig';
-import type { Employee, EmployeeStatus } from './office-model';
+import { approachStarts, arrives, handoffRoute, returns, returnStarts, soften, type HandoffProgress, type OfficeHands } from './OfficeHandoffMotion';
+import type { Employee, EmployeeStatus, OfficeHandoff } from './office-model';
 
 const looks = {
   materials: { model: womanUrl, height: 1.99, outfit: plumUrl },
@@ -22,8 +23,9 @@ const approach = [.14, deskSeat.z] as const;
 const atDesk = (status: EmployeeStatus) => status !== 'queued' && status !== 'failed' && status !== 'done';
 const softAngle = (from: number, to: number, weight: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * weight;
 
-export function OfficeCharacter({ employee, status, reducedMotion, labelAnchor, select }: {
+export function OfficeCharacter({ employee, status, reducedMotion, labelAnchor, select, transfer, progress, hands }: {
   employee: Employee; status: EmployeeStatus; reducedMotion: boolean; labelAnchor: RefObject<Group | null>; select: () => void;
+  transfer?: OfficeHandoff; progress: HandoffProgress; hands: OfficeHands;
 }) {
   const body = useRef<Group>(null);
   const seated = atDesk(status);
@@ -31,6 +33,8 @@ export function OfficeCharacter({ employee, status, reducedMotion, labelAnchor, 
   const motion = useRef({ walking: false, seated, destination: seated, besideChair: true, rising: 0, transition: 0, time: 0 });
   const gaze = useRef(new Quaternion());
   const headTurn = useRef(new Euler());
+  const courier = useRef<(ReturnType<typeof handoffRoute> & { seated: boolean; angle: number }) | null>(null);
+  const point = useRef(new Vector3());
   const { invalidate } = useThree();
   const look = looks[employee.id];
   const asset = useOfficeAsset(look.model);
@@ -49,6 +53,10 @@ export function OfficeCharacter({ employee, status, reducedMotion, labelAnchor, 
     rig.mixer.stopAllAction();
     rig.costume?.dispose();
   }, [rig]);
+  useLayoutEffect(() => {
+    hands.current[employee.id] = rig.receivingHand;
+    return () => { delete hands.current[employee.id]; };
+  }, [employee.id, hands, rig]);
   useLayoutEffect(() => { invalidate(); }, [invalidate, status, reducedMotion, rig]);
   useFrame((_, delta) => {
     const avatar = body.current;
@@ -56,6 +64,49 @@ export function OfficeCharacter({ employee, status, reducedMotion, labelAnchor, 
     const dt = Math.min(delta, .05);
     const state = motion.current;
     state.time += dt;
+    if (transfer) {
+      if (courier.current?.id !== transfer.id) {
+        courier.current = { ...handoffRoute(employee, transfer, avatar.position.clone()), seated: state.seated, angle: avatar.rotation.y };
+      }
+      const route = courier.current;
+      const moment = progress.current;
+      const returning = moment >= returnStarts;
+      const walking = moment >= approachStarts && moment < arrives || returning && moment < returns;
+      const stand = returning ? 1 - soften(moment, returns, 1) : soften(moment, 0, approachStarts);
+      if (labelAnchor.current) labelAnchor.current.position.y = (route.seated ? 1.77 : look.height + .18) + (route.seated ? stand * .40 : 0);
+      if (walking) {
+        const travel = returning ? 1 - soften(moment, returnStarts, returns) : soften(moment, approachStarts, arrives);
+        const firstLeg = travel <= route.split;
+        const start = firstLeg ? route.start : route.via;
+        const end = firstLeg ? route.via : route.meeting;
+        const part = firstLeg ? travel / route.split : (travel - route.split) / (1 - route.split);
+        avatar.position.copy(point.current.copy(start).lerp(end, part));
+        const direction = Math.atan2(end.x - start.x, end.z - start.z) + (returning ? Math.PI : 0);
+        avatar.rotation.y = softAngle(avatar.rotation.y, direction, 1 - Math.exp(-dt * 15));
+        if (!state.walking) rig.walk.reset().play();
+        state.walking = true;
+        rig.mixer.update(dt * 1.36);
+      } else {
+        if (state.walking) rig.walk.stop();
+        state.walking = false;
+        const meeting = moment >= arrives && moment < returnStarts;
+        avatar.position.copy(meeting ? route.meeting : route.start);
+        avatar.rotation.y = softAngle(avatar.rotation.y, meeting ? route.facing : route.angle, 1 - Math.exp(-dt * 16));
+        const rest = route.seated ? rig.desk : rig.idle;
+        rig.bones.forEach((bone, i) => {
+          bone.position.copy(rest[i]!.position).lerp(rig.idle[i]!.position, stand);
+          bone.quaternion.copy(rest[i]!.rotation).slerp(rig.idle[i]!.rotation, stand);
+        });
+        const reach = soften(moment, arrives, .50) * (1 - soften(moment, .57, returnStarts));
+        rig.passingArm.forEach(({ bone, reach: arm }) => bone.quaternion.slerp(arm, reach));
+      }
+      return;
+    }
+    if (courier.current) {
+      courier.current = null;
+      state.transition = .24;
+    }
+    if (labelAnchor.current) labelAnchor.current.position.y = seated ? 1.77 : look.height + .18;
     if (state.destination !== seated) {
       state.destination = seated;
       state.besideChair = false;
