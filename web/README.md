@@ -2,7 +2,7 @@
 
 로컬 Claude Code로 만든 카드뉴스 결과와 제작 과정을 보여주는 **정적 사이트**입니다. 배포된 사이트에는 서버·로그인·입력 기능이 없고, 내보낸 웹 데이터(`public/data/`)만 읽습니다.
 
-같은 앱을 내 컴퓨터에서 `npm run studio`(= 개발 서버)로 켜면 **로컬 제작 화면**(`/studio`, 웹 모드)이 함께 열립니다. 개발 서버에 붙는 로컬 제작 API(`/api/studio`, `scripts/lib/studio-api.js`)가 입력을 저장하고 이 컴퓨터의 `claude -p`로 작업을 실행합니다. 빌드 결과(`dist/`)에는 API가 들어가지 않아서 배포 사이트에서 `/studio`를 열면 "내 컴퓨터에서 켰을 때만" 안내가 나옵니다.
+같은 앱을 내 컴퓨터에서 `npm run studio`(= 개발 서버)로 켜면 **로컬 제작 화면**(`/studio`, 웹 모드)이 함께 열립니다. 로컬 제작 API(`/api/studio`, `scripts/lib/studio-api.js`)가 입력을 저장하고 이 컴퓨터의 `claude -p`로 작업을 실행합니다. 빌드 결과(`dist/`)만 올린 공개 정적 사이트에는 API가 없습니다. KT 팀 작업실은 인증과 서버 API를 별도로 제공하며 [운영 안내](../docs/kt-studio-deployment.md)를 따릅니다.
 
 - 화면 설계: 노션 [웹 화면 설계](https://app.notion.com/p/3f56bcfa1f8a81b7870fce97265e2ef3) (V1~V4)
 - 데이터 규격: [`docs/web-data-spec.md`](../docs/web-data-spec.md), 스키마 `schemas/web-data/`
@@ -21,20 +21,24 @@ npm run web:build        # 타입 검사 + 빌드 → web/dist/
 
 `web/` 안에서는 `npm run dev`·`npm run build`·`npm run typecheck`도 됩니다.
 
-## 화면과 담당
+## 화면과 코드 위치
 
-| 주소 | 화면 | 담당 | 코드 |
-|---|---|---|---|
-| `/` | V1 프로젝트 목록 | 이규동 | `src/screens/project-list/` |
-| `/projects/:id` | V2 프로젝트 상세 (탭 틀) | 이규동 | `src/screens/project-detail/ProjectDetailPage.tsx` |
-| `/projects/:id` (첫 탭) | V2 카드 결과 | 이규동 | `src/screens/project-detail/tabs/CardResultTab.tsx` |
-| `/projects/:id/plan` | V2 구성안·근거 | 이용석 | `src/screens/project-detail/tabs/PlanEvidenceTab.tsx` |
-| `/projects/:id/timeline` | V2 제작 과정 | 이규동 | `src/screens/project-detail/tabs/TimelineTab.tsx` |
-| `/eval` | V3 평가 대시보드 | 이용석 | `src/screens/eval-dashboard/` |
-| `/compare?a=<id>&b=<id>` | V4 버전 비교 (권장) | 이용석 | `src/screens/version-compare/` |
-| `/studio` | S1 작업실: 제품 목록·Claude Code 상태 (로컬만) | 이규동 | `src/screens/studio/StudioHomePage.tsx` |
-| `/studio/new` · `/studio/:id/edit` | S2 새 제작·입력 고치기 (로컬만) | 이규동 | `src/screens/studio/ProductFormPage.tsx` |
-| `/studio/:id` | S3 제작 진행: 작업 진행·구성안 확인·카드 확인·승인·수정 요청·내보내기·인스타 게시/예약 (로컬만) | 이규동 | `src/screens/studio/StudioProductPage.tsx` |
+고정 담당 구분 없이 공동 개발합니다. 작업 순서는 [공동 작업 목록](../docs/work-plan.md)을 따릅니다.
+
+| 주소 | 화면 | 코드 |
+|---|---|---|
+| `/` | V1 프로젝트 목록 | `src/screens/project-list/` |
+| `/projects/:id` | V2 프로젝트 상세 (탭 틀) | `src/screens/project-detail/ProjectDetailPage.tsx` |
+| `/projects/:id` (첫 탭) | V2 카드 결과 | `src/screens/project-detail/tabs/CardResultTab.tsx` |
+| `/projects/:id/plan` | V2 구성안·근거 | `src/screens/project-detail/tabs/PlanEvidenceTab.tsx` |
+| `/projects/:id/timeline` | V2 제작 과정 | `src/screens/project-detail/tabs/TimelineTab.tsx` |
+| `/eval` | V3 평가 대시보드 | `src/screens/eval-dashboard/` |
+| `/compare?a=<id>&b=<id>` | V4 버전 비교 (권장) | `src/screens/version-compare/` |
+| `/studio` | S1 작업실: 제품 목록·Claude Code 상태 (로컬만) | `src/screens/studio/StudioHomePage.tsx` |
+| `/studio/new` · `/studio/:id/edit` | S2 새 제작·입력 고치기 (로컬만) | `src/screens/studio/ProductFormPage.tsx` |
+| `/studio/:id` | S3 제작 진행: 작업 진행·구성안 확인·카드 확인·승인·수정 요청·내보내기·인스타 게시/예약 (작업실) | `src/screens/studio/StudioProductPage.tsx` |
+| `/review` | 후기 리뉴얼 제안·캡처 분석 | `src/screens/review/` |
+| `/office` | AI 오피스·업무 상태 | `src/screens/office/` |
 
 V2 카드 결과(#15)는 크게 보기(`?card=3`으로 공유, ←·→·Esc), PNG 개별·ZIP 묶음 다운로드(브라우저에서 만듦, `src/lib/zip.ts`), 이미지 출처 표, 글자-이미지 겹침 경고까지 있습니다. V2 제작 과정(#17)은 요약 숫자, 단계별 시간 막대(AI 처리/사람 검토), 품질 지표, 작업별 결과, 제작 기록 타임라인(검증 오류·승인 주체·수정 요청 유형·메모)을 보여줍니다.
 

@@ -26,7 +26,7 @@ async function open(t,url='/',options={}){
  }));
  if(options.studio)await page.route('**/api/studio/**',options.studio);
  else await page.route('**/api/studio/**',r=>r.fulfill({status:404,json:{error:'Unavailable'}}));
- await page.goto(origin+url,{waitUntil:'networkidle'});await page.evaluate(()=>document.fonts.ready);return page;
+ await page.goto(origin+url,{waitUntil:'networkidle',timeout:30000});await page.evaluate(()=>document.fonts.ready);return page;
 }
 async function capture(page,name){if(process.env.CARDNEWS_UI_CAPTURE_DIR){fs.mkdirSync(process.env.CARDNEWS_UI_CAPTURE_DIR,{recursive:true});await page.evaluate(()=>{document.activeElement?.blur();window.scrollTo(0,0)});await page.screenshot({path:path.join(process.env.CARDNEWS_UI_CAPTURE_DIR,name+'.png'),fullPage:true});}}
 async function noOverflow(page){
@@ -66,7 +66,10 @@ test('comparison loads real project-relative PNG paths, detects same selection, 
  const page=await open(t,'/compare',{width:390});
  await page.route('**/data/index.json',r=>r.fulfill({json:{...index,projects:[summary('alpha'),summary('beta')]}}));
  for(const id of ['alpha','beta'])await page.route(`**/data/projects/${id}/project.json`,r=>r.fulfill({json:{...sample,id}}));
- await page.reload();await page.getByLabel('비교할 첫 번째 결과').selectOption('alpha');await page.getByLabel('비교할 두 번째 결과').selectOption('beta');
+ await page.reload();await page.getByLabel('비교할 첫 번째 결과').selectOption('alpha');
+ await page.waitForURL(url=>url.searchParams.get('a')==='alpha');
+ await page.getByLabel('비교할 두 번째 결과').selectOption('beta');
+ await page.waitForURL(url=>url.searchParams.get('a')==='alpha'&&url.searchParams.get('b')==='beta');
  const img=page.getByAltText(`${sample.product.name} 1번 카드`).first();await img.waitFor();assert.ok((await img.getAttribute('src')).includes('/data/projects/alpha/png/'));
  await page.getByText('자유 비교입니다.',{exact:false}).waitFor();await noOverflow(page);await capture(page,'compare-mobile');
  await page.getByLabel('비교할 두 번째 결과').selectOption('alpha');await page.getByText('서로 다른 두 결과를 선택해주세요').waitFor();

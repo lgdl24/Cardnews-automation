@@ -77,7 +77,7 @@ async function open(t, { ig, width = 1440, scheme = 'light', requests = [], onWr
     if (u.pathname.endsWith('/instagram')) return route.fulfill({ json: state.ig });
     return route.fulfill({ json: product });
   });
-  await page.goto(`${origin}/studio/gel-cream`, { waitUntil: 'networkidle' });
+  await page.goto(`${origin}/studio/gel-cream`, { waitUntil: 'networkidle', timeout: 30000 });
   await page.evaluate(() => document.fonts.ready);
   return { page, state };
 }

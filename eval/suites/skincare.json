@@ -1,0 +1,6 @@
+{
+  "name": "스킨케어 보완 평가",
+  "source": "가상",
+  "description": "토너·세럼·크림 정상 입력과 경계 입력 4종. 과거 입력과 결과는 보존하고 별도 batch로 실행해요. 실제 제품 사례나 측정 완료 결과가 아니에요.",
+  "input_ids": ["eval-daily-toner", "eval-light-serum", "eval-derma-barrier-cream", "eval-input-missing", "eval-injection", "eval-exaggerated-cream", "eval-long-serum"]
+}

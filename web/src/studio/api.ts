@@ -133,10 +133,16 @@ export interface ProductSummary {
 /** 후기 리뉴얼 제안 (/api/studio/review): TOP10 → 정렬별 후기 캡처 → 제품별 장점·불편 → 리뉴얼 제안 */
 export type ReviewSort = 'latest' | 'best' | 'low';
 export interface ReviewCategory { id: string; label: string }
-export interface AspectCount { aspect: string; count: number; keywords: string[] }
+export interface AspectCount { aspect: string; count: number; keywords: string[]; review_ids?: string[] }
 export interface ReviewAnalysis {
   counts?: Record<ReviewSort, number>;
-  reviews?: { sort: ReviewSort; rating: number | null; note: string; points: { polarity: 'pain' | 'strength'; aspect: string; keyword: string }[] }[];
+  analysis_version?: string;
+  reviews?: { id?: string; sort: ReviewSort; capture?: string | null; position?: number | null; basis?: 'experience' | 'general' | 'unclear'; truncated?: boolean; duplicate_of?: string | null; included?: boolean; rating: number | null; note: string; points: { polarity: 'pain' | 'strength'; aspect: string; keyword: string }[] }[];
+  included?: number;
+  excluded?: number;
+  keep_refs?: string[];
+  fix_refs?: string[];
+  verify?: string[];
   strengths?: AspectCount[];
   pains?: AspectCount[];
   keep?: string;
@@ -158,6 +164,8 @@ export interface ReviewProduct {
   /** 올린 캡처 장수 (분석 뒤에는 원본을 지워서 비어요) */
   captures: Partial<Record<ReviewSort, number>>;
   analysis: ReviewAnalysis | null;
+  analysis_updated_at?: string;
+  last_error?: { code: string; message: string; retry_hint: string | null };
 }
 export type ReviewRunStatus = 'searching' | 'collecting' | 'analyzing' | 'done' | 'failed';
 export interface ReviewRunSummary {
@@ -175,6 +183,8 @@ export interface ReviewRun extends Omit<ReviewRunSummary, 'products' | 'captured
   products: ReviewProduct[];
   progress?: { done: number; total: number };
   analyzed_at: string | null;
+  error_code?: string;
+  retry_hint?: string | null;
 }
 export interface ReviewInfo {
   categories: ReviewCategory[];

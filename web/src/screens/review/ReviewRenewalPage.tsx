@@ -54,7 +54,7 @@ function ReviewRenewal() {
           </aside>
           <section className="review-main" aria-label="분석 진행">
             {run.data
-              ? <RunDetail info={info.data} run={run.data} onChange={(r) => { run.setData(r); info.refresh(); }} />
+              ? <RunDetail info={info.data} run={run.data} onChange={(r) => { run.setData(r); run.refresh(); info.refresh(); }} />
               : run.error ? <ErrorState error={run.error} />
                 : <div className="review-empty"><Icon name="search" size={22} /><p>카테고리를 고르고 <strong>TOP10 찾기</strong>를 누르면 시작해요.</p></div>}
           </section>
@@ -157,7 +157,7 @@ function RunDetail({ info, run, onChange }: { info: ReviewInfo; run: ReviewRun; 
           <summary><Icon name="help" size={16} /> 캡처 방법</summary>
           <ol>
             <li><strong>올리브영에서 열기</strong>로 상품 페이지를 열고 리뷰 탭으로 가요.</li>
-            <li>정렬을 <strong>최신순 · 추천순 · 별점 낮은 순</strong>으로 바꿔 가며, 후기 {info.per_sort}건이 보이게 화면을 캡처해요.</li>
+            <li>정렬을 <strong>최신순 · 유용한순 · 별점 낮은 순</strong>으로 바꿔 가며, 후기 최대 {info.per_sort}건의 본문이 보이게 캡처해요. 보이는 건수가 적어도 분석할 수 있어요.</li>
             <li>캡처를 아래 같은 정렬 칸에 올려요. 칸마다 {info.files_per_slot}장까지 올릴 수 있고, 다시 올리면 바뀌어요.</li>
           </ol>
           <p className="review-hint">작성자 이름·아이디는 분석 결과에 남기지 않고, 캡처 원본은 분석이 끝나면 지워요.</p>
@@ -241,6 +241,12 @@ function ProductRow({ info, run, product, canUpload, onChange, onError }: {
           })}
         </div>
       )}
+      {product.last_error && <div className="review-retry" role="alert">
+        <p className="review-error">{product.last_error.message}</p>
+        {a && !a.error && <p className="review-meta">아래에는 이전에 성공한 분석 결과를 보여줘요.</p>}
+        <p className="review-meta">분석용 캡처는 삭제했어요. 원인을 확인한 뒤 이 제품의 캡처를 다시 올려 분석해 주세요.</p>
+      </div>}
+      {a && !a.error && Object.values(product.captures).some(Boolean) && <p className="review-meta">새로 올린 캡처는 아직 분석 전이에요. 아래에는 이전 성공 결과를 보여줘요.</p>}
       {a && <Analysis analysis={a} sorts={info.sorts} />}
     </li>
   );
@@ -252,6 +258,14 @@ function Chips({ items, tone }: { items: AspectCount[]; tone: 'keep' | 'fix' }) 
 }
 
 function Analysis({ analysis: a, sorts }: { analysis: NonNullable<ReviewProduct['analysis']>; sorts: ReviewInfo['sorts'] }) {
+  const prefix = useId();
+  const [notesOpen, setNotesOpen] = useState(false);
+  const evidence = (ids: string[] = []) => ids.filter((id) => a.reviews?.some((r) => r.id === id)).map((id) => (
+    <a key={id} href={`#${prefix}-${id}`} onClick={(e) => {
+      e.preventDefault(); setNotesOpen(true);
+      requestAnimationFrame(() => document.getElementById(`${prefix}-${id}`)?.focus());
+    }}>{id} 후기</a>
+  ));
   if (a.error) return <p className="review-error">{a.error}</p>;
   return (
     <div className="review-analysis">
@@ -261,13 +275,22 @@ function Analysis({ analysis: a, sorts }: { analysis: NonNullable<ReviewProduct[
         <dt>줄일 불편</dt><dd><Chips items={a.pains ?? []} tone="fix" /></dd>
         <dt>읽은 후기</dt><dd className="review-meta">{sorts.map((s) => `${s.label} ${a.counts?.[s.id] ?? 0}건`).join(' · ')}</dd>
       </dl>
+      {a.direction && <div className="review-evidence">
+        <p><strong>유지:</strong> {a.keep} {evidence(a.keep_refs)}</p>
+        <p><strong>개선:</strong> {a.fix} {evidence(a.fix_refs)}</p>
+      </div>}
+      {a.included !== undefined && <p className="review-meta">집계 {a.included}건 · 제외 {a.excluded ?? 0}건. 실제 사용 경험만 세고, 같은 후기의 중복과 일반 설명은 제외해요.</p>}
+      {!a.analysis_version && <p className="review-meta">이전 분석 형식의 결과예요. 경험 구분과 중복 제외를 적용하려면 캡처를 다시 올려 분석해 주세요.</p>}
+      {!!a.warnings?.length && <ul className="review-limitations">{a.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+      {(a.verify ?? ['제안은 소규모 후기 표본에 따른 검토 가설이에요. 실제 개선 여부는 별도 제품 검증이 필요해요.']).map((v) => <p key={v} className="review-meta">{v}</p>)}
       {a.direction && a.written === false && <p className="review-meta">후기 집계로 만든 기본 제안이에요.</p>}
       {!!a.reviews?.length && (
-        <details className="review-notes">
+        <details className="review-notes" open={notesOpen} onToggle={(e) => setNotesOpen(e.currentTarget.open)}>
           <summary>후기 요약 {a.reviews.length}건 보기</summary>
           <ul>{a.reviews.map((r, i) => (
-            <li key={i}>
+            <li key={i} id={`${prefix}-${r.id}`} tabIndex={-1}>
               <span className="review-meta">{sorts.find((s) => s.id === r.sort)?.label}{r.rating ? ` · ★${r.rating}` : ''}</span>
+              {r.id && <p className="review-meta">{r.id} · {r.capture && r.position ? `캡처 ${r.capture}의 ${r.position}번째 후기` : '근거 위치 확인 필요'} · {r.basis === 'experience' ? '직접 사용 경험' : r.basis === 'general' ? '일반 설명' : '판단 불가'}{r.truncated ? ' · 본문 일부 잘림' : ''}{r.duplicate_of ? ` · ${r.duplicate_of}와 중복` : ''}{r.included === false ? ' · 집계 제외' : ''}</p>}
               <p>{r.note}</p>
             </li>
           ))}</ul>

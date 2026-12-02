@@ -73,7 +73,7 @@ async function open(t, url, { width = 1440, scheme = 'light', product = detail()
     if (u.pathname.endsWith('/products')) return route.fulfill({ json: { products: summaries } });
     return route.fulfill({ json: product });
   });
-  await page.goto(origin + url, { waitUntil: 'networkidle' });
+  await page.goto(origin + url, { waitUntil: 'networkidle', timeout: 30000 });
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
@@ -98,7 +98,7 @@ async function captureAll(page, name) {
 // 후기 리뉴얼 제안 (/review) 모의 데이터
 const reviewInfo = (runs = [], busy = null) => ({
   categories: [{ id: 'toner', label: '스킨·토너' }, { id: 'cream', label: '크림' }, { id: 'lotion', label: '로션' }],
-  sorts: [{ id: 'latest', label: '최신순' }, { id: 'best', label: '추천순' }, { id: 'low', label: '별점 낮은 순' }],
+  sorts: [{ id: 'latest', label: '최신순' }, { id: 'best', label: '유용한순' }, { id: 'low', label: '별점 낮은 순' }],
   per_sort: 5, files_per_slot: 2, busy, runs,
 });
 const reviewProducts = () => [1, 2].map((i) => ({
@@ -145,17 +145,30 @@ test('후기 리뉴얼 제안: 카테고리로 TOP10을 찾고, 제품마다 정
 test('후기 리뉴얼 제안: 분석이 끝나면 제품별 리뉴얼 방향·장점·불편·읽은 후기 수를 보여주고 제안서를 내려받아요', async (t) => {
   const products = reviewProducts();
   products[0].analysis = {
-    counts: { latest: 5, best: 5, low: 4 }, written: true,
-    strengths: [{ aspect: '향', count: 6, keywords: ['무향'] }], pains: [{ aspect: '끈적임·유분', count: 7, keywords: ['끈적임'] }],
+    counts: { latest: 1, best: 1, low: 1 }, written: true, included: 2, excluded: 1,
+    strengths: [{ aspect: '향', count: 1, keywords: ['무향'], review_ids: ['latest-1'] }], pains: [{ aspect: '끈적임·유분', count: 1, keywords: ['끈적임'], review_ids: ['low-1'] }],
     keep: '무향은 지켜요', fix: '끈적임을 줄여요', direction: '무향은 유지하고 끈적임을 줄인 가벼운 제형으로 바꿔요',
-    reviews: [{ sort: 'low', rating: 2, note: '바르고 나면 끈적임이 오래 남았어요', points: [] }],
+    keep_refs: ['latest-1'], fix_refs: ['low-1'], warnings: ['일반 설명은 집계에서 제외했어요.'],
+    reviews: [
+      { id: 'latest-1', sort: 'latest', capture: 'latest-1.png', position: 1, basis: 'experience', included: true, rating: 5, note: '무향이 마음에 들었어요', points: [] },
+      { id: 'best-1', sort: 'best', capture: 'best-1.png', position: 1, basis: 'general', included: false, rating: 5, note: '일반적인 사용상 주의 설명', points: [] },
+      { id: 'low-1', sort: 'low', capture: 'low-1.png', position: 1, basis: 'experience', included: true, truncated: true, rating: 2, note: '바르고 나면 끈적임이 오래 남았어요', points: [] },
+    ],
   };
+  products[0].last_error = { code: 'USAGE_LIMIT', message: 'Claude 사용량 한도에 도달했어요. 안내된 재개 시각: 오후 6시 (한국 시간).', retry_hint: '오후 6시 (한국 시간)' };
   products[1].analysis = { error: '이 제품의 캡처를 읽지 못했어요.' };
   const run = reviewRun({ status: 'done', message: '제품 1개의 리뉴얼 제안을 만들었어요.', products, analyzed_at: ago(10) });
   const page = await open(t, '/review', { review: (method, p) => (p === '' ? reviewInfo([summaryOf(run)]) : p === `/runs/${run.run_id}` ? run : null) });
   await page.getByText('무향은 유지하고 끈적임을 줄인 가벼운 제형으로 바꿔요').waitFor();
   const first = page.locator('.review-product').first();
-  assert.match(await first.innerText(), /1위[\s\S]*지킬 장점[\s\S]*무향[\s\S]*줄일 불편[\s\S]*끈적임[\s\S]*최신순 5건 · 추천순 5건 · 별점 낮은 순 4건/);
+  assert.match(await first.innerText(), /1위[\s\S]*지킬 장점[\s\S]*무향[\s\S]*줄일 불편[\s\S]*끈적임[\s\S]*최신순 1건 · 유용한순 1건 · 별점 낮은 순 1건/);
+  await first.getByText('아래에는 이전에 성공한 분석 결과를 보여줘요.').waitFor();
+  await first.getByRole('link', { name: 'low-1 후기', exact: true }).click();
+  assert.equal(await first.locator('.review-notes').evaluate((el) => el.open), true);
+  const focused = first.locator('.review-notes li', { hasText: 'low-1 ·' });
+  await focused.getByText(/본문 일부 잘림/).waitFor();
+  assert.equal(await focused.evaluate((el) => el === document.activeElement), true);
+  await first.getByText(/집계 2건 · 제외 1건/).waitFor();
   await page.getByText('이 제품의 캡처를 읽지 못했어요.').waitFor();
   await page.locator('.review-run[aria-current="true"]').getByText('제안 완료').waitFor();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '제안서 내려받기' }).click()]);
@@ -163,9 +176,38 @@ test('후기 리뉴얼 제안: 분석이 끝나면 제품별 리뉴얼 방향·�
   const text = fs.readFileSync(await download.path(), 'utf8');
   assert.match(text, /# 크림 판매 상위 제품 리뉴얼 제안/);
   assert.match(text, /리뉴얼 방향: 무향은 유지하고 끈적임을 줄인 가벼운 제형으로 바꿔요/);
+  assert.match(text, /개선 근거: low-1/);
+  assert.match(text, /최근 재분석이 실패해 이전 성공 결과/);
+  assert.match(text, /best-1.*집계 제외/);
   assert.doesNotMatch(text, /예시 수분 크림 2/, '분석하지 못한 제품은 제안서에서 빼요');
   await noOverflow(page);
   await captureAll(page, 'review-renewal');
+});
+
+test('후기 리뉴얼 제안: 비동기 분석을 시작하면 화면이 완료·한도 오류까지 다시 조회해요', async (t) => {
+  let run = reviewRun();
+  run.products[0].captures = { latest: 1 };
+  let reads = 0;
+  const page = await open(t, '/review', { review: (method, p) => {
+    if (p === '') return reviewInfo([summaryOf(run)], run.status === 'analyzing' ? 'analyze' : null);
+    if (method === 'POST' && p.endsWith('/analyze')) {
+      run = { ...run, status: 'analyzing', message: '후기 캡처를 읽고 있어요 (0/1).' };
+      return run;
+    }
+    if (method === 'GET' && p === `/runs/${run.run_id}`) {
+      if (run.status === 'analyzing' && ++reads >= 2) {
+        run = { ...run, status: 'collecting', message: '분석이 실패했어요. 캡처를 다시 올려 주세요.', analyzed_at: ago(0) };
+        run.products[0].captures = {};
+        run.products[0].last_error = { code: 'USAGE_LIMIT', message: '사용량 한도예요. 오후 6시 이후 다시 실행해 주세요.', retry_hint: '오후 6시' };
+      }
+      return run;
+    }
+    return null;
+  } });
+  await page.getByRole('button', { name: '캡처한 제품 1개 분석하기', exact: true }).click();
+  await page.getByText('사용량 한도예요. 오후 6시 이후 다시 실행해 주세요.', { exact: true }).waitFor();
+  assert.ok(reads >= 2, '초기 수집 상태에서 중단된 조회가 분석 시작 뒤 이어져요');
+  await page.getByRole('button', { name: '캡처한 제품 0개 분석하기', exact: true }).waitFor();
 });
 
 test('목록: 대표 카드·상태 배지·이어서 할 일, 실패만 따로 보기', async (t) => {

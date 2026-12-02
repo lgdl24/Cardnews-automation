@@ -4,12 +4,13 @@
 //   --variant는 eval/variants/<이름>/의 바꾼 규칙으로 실행 (A8, eval/variants/README.md)
 // 규격: docs/eval-spec.md — 사용량이 드니 먼저 --dry-run으로 실행 목록을 확인하세요
 const path = require('path');
+const fs = require('fs');
 const { ROOT } = require('./lib/common');
 const { runEval } = require('./lib/eval-runner');
 const { exportWebData } = require('./export');
 
 function parseArgs(argv) {
-  const o = { inputIds: [], batch: null, repeat: 1, from: 1, variant: null, model: undefined, dryRun: false, keep: false, exportWeb: false, inputsDir: null, runsDir: null };
+  const o = { inputIds: [], suite: null, batch: null, repeat: 1, from: 1, variant: null, model: undefined, dryRun: false, keep: false, exportWeb: false, inputsDir: null, runsDir: null };
   const num = (v, name) => {
     const n = Number(v);
     if (!Number.isInteger(n)) throw new Error(`${name}에는 정수를 적어 주세요: ${v}`);
@@ -21,6 +22,7 @@ function parseArgs(argv) {
     else if (a === '--repeat') o.repeat = num(argv[++i], '--repeat');
     else if (a === '--from') o.from = num(argv[++i], '--from');
     else if (a === '--variant') o.variant = argv[++i];
+    else if (a === '--suite') { o.suite = argv[++i]; if (!o.suite || !/^[a-z0-9-]+$/.test(o.suite)) throw new Error('--suite에는 평가 묶음 이름을 적어 주세요'); }
     else if (a === '--model') o.model = argv[++i];
     else if (a === '--inputs') o.inputsDir = path.resolve(argv[++i]);
     else if (a === '--runs') o.runsDir = path.resolve(argv[++i]);
@@ -30,7 +32,16 @@ function parseArgs(argv) {
     else if (a.startsWith('--')) throw new Error(`알 수 없는 옵션: ${a}`);
     else o.inputIds.push(a);
   }
+  if (o.suite && o.inputIds.length) throw new Error('--suite와 개별 입력ID는 함께 쓰지 않아요');
   return o;
+}
+
+function loadSuite(name, root = ROOT) {
+  if (!/^[a-z0-9-]+$/.test(name || '')) throw new Error('평가 묶음 이름 형식이 아니에요');
+  const suite = JSON.parse(fs.readFileSync(path.join(root, 'eval', 'suites', `${name}.json`), 'utf8'));
+  const ids = suite.input_ids;
+  if (!Array.isArray(ids) || !ids.length || ids.some((id) => typeof id !== 'string' || !/^eval-[a-z0-9-]+$/.test(id)) || new Set(ids).size !== ids.length) throw new Error('평가 묶음의 input_ids가 잘못됐어요');
+  return ids;
 }
 
 const sec = (ms) => (typeof ms === 'number' ? `${Math.round(ms / 1000)}초` : '-');
@@ -44,7 +55,7 @@ async function main() {
     console.error(`[오류] ${e.message}`);
     process.exit(2);
   }
-  const { inputsDir, runsDir, exportWeb, ...rest } = opts;
+  const { inputsDir, runsDir, exportWeb, suite, ...rest } = opts;
   const onProgress = (p) => {
     if (p.type === 'job_start') console.log(`  · ${p.kind === 'plan' ? '구성안 작업' : '문구·출력 작업'} 시작`);
     if (p.type === 'job_end') console.log(`  · ${p.kind === 'plan' ? '구성안 작업' : '문구·출력 작업'} ${p.ok ? '완료' : `중단 (${p.error_code})`}`);
@@ -53,6 +64,7 @@ async function main() {
   try {
     out = await runEval({
       ...rest,
+      ...(suite ? { inputIds: loadSuite(suite) } : {}),
       ...(inputsDir ? { inputsDir } : {}),
       ...(runsDir ? { runsDir } : {}),
       reportsDir: path.join(ROOT, '.studio', 'jobs'),
@@ -107,4 +119,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { parseArgs };
+module.exports = { parseArgs, loadSuite };

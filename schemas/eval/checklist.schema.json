@@ -12,7 +12,7 @@
   "properties": {
     "spec_version": { "const": "0.1" },
     "input_id": { "type": "string", "pattern": "^eval-[a-z0-9-]+$" },
-    "owner": { "enum": ["이규동", "이용석"] },
+    "owner": { "enum": ["이규동", "이용석", "공동"] },
     "type": { "enum": ["normal", "boundary"] },
     "case": { "type": "string", "minLength": 1 },
     "purpose": { "type": "string", "minLength": 1 },

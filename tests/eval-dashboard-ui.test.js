@@ -30,7 +30,7 @@ async function open(t, url, { width = 1440, scheme = 'light', summary = fixture 
   t.after(() => assert.deepEqual(errors, []));
   await page.route('**/api/studio/**', (r) => r.fulfill({ status: 404, json: { error: 'Unavailable' } }));
   await page.route('**/data/eval/summary.json', (r) => (summary ? r.fulfill({ json: summary }) : r.fulfill({ status: 404, body: 'nope', contentType: 'text/plain' })));
-  await page.goto(origin + url, { waitUntil: 'networkidle' });
+  await page.goto(origin + url, { waitUntil: 'networkidle', timeout: 30000 });
   return page;
 }
 const noOverflow = async (page) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

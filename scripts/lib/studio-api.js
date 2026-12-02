@@ -188,6 +188,13 @@ function createStudio({
       if (!run) return;
       run.status = kind === 'search' ? 'failed' : 'collecting';
       run.message = error.message || '후기 작업을 끝내지 못했어요. 다시 실행해 주세요.';
+      run.error_code = error.code || 'REVIEW_FAILED';
+      run.retry_hint = error.retry_hint || null;
+      if (kind === 'analyze') {
+        fs.rmSync(review.capturesDir(productsDir, id), { recursive: true, force: true });
+        for (const p of run.products) p.captures = {};
+        run.message += ' 분석용 캡처는 삭제했어요. 다시 분석할 제품의 캡처를 올려 주세요.';
+      }
       review.saveRun(productsDir, run);
     }).finally(() => {
       reviewActive.delete(id);
@@ -227,11 +234,16 @@ function createStudio({
         const files = review.captureFiles(productsDir, run, p);
         try {
           const raw = await (reviewAnalyzeFn || ((x) => review.claudeAnalyze(x, { bin })))({ product: p, files });
-          p.analysis = review.analysisOf(raw, [...new Set(files.map((x) => x.sort))]);
+          p.analysis = review.analysisOf(raw, [...new Set(files.map((x) => x.sort))], files);
+          p.analysis_updated_at = new Date().toISOString();
+          delete p.last_error;
         } catch (error) {
-          p.analysis = { error: error.message || '이 제품의 캡처를 읽지 못했어요.' };
+          if (p.analysis?.error) p.analysis = null;
+          p.last_error = { code: error.code || 'ANALYSIS_FAILED', message: error.message || '이 제품의 캡처를 읽지 못했어요.', retry_hint: error.retry_hint || null };
+        } finally {
+          fs.rmSync(path.join(review.capturesDir(productsDir, id), String(p.index)), { recursive: true, force: true });
+          p.captures = {};
         }
-        p.captures = {};
         run.progress.done++;
         run.message = `후기 캡처를 읽고 있어요 (${run.progress.done}/${targets.length}).`;
         review.saveRun(productsDir, run);
@@ -239,9 +251,11 @@ function createStudio({
       // 작성자 정보가 보일 수 있는 캡처 원본은 분석이 끝나면 지워요
       fs.rmSync(review.capturesDir(productsDir, id), { recursive: true, force: true });
       const made = run.products.filter((p) => p.analysis?.direction).length;
+      const failed = targets.filter((p) => p.last_error).length;
       run.status = made ? 'done' : 'collecting';
       run.analyzed_at = new Date().toISOString();
       run.message = made ? `제품 ${made}개의 리뉴얼 제안을 만들었어요.` : '리뉴얼 제안을 만들지 못했어요. 캡처를 확인하고 다시 올려 주세요.';
+      if (failed) run.message = `${failed}개 제품 분석이 실패했어요. 기존 성공 결과는 보존했어요. 분석용 캡처는 삭제했으니, 오류를 확인한 뒤 해당 제품의 캡처를 다시 올려 주세요.`;
       review.saveRun(productsDir, run);
     });
     return run;

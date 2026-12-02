@@ -10,7 +10,7 @@ const { ROOT } = require('./helpers');
 const V = require('../config/skill-version.json').version;
 const { runEval, planRuns, loadVariant, keyInfoMetrics, judgeForbidden, overallPass } = require('../scripts/lib/eval-runner');
 const { fillPrompt } = require('../scripts/lib/job-runner');
-const { parseArgs } = require('../scripts/eval');
+const { parseArgs, loadSuite } = require('../scripts/eval');
 
 const FAKE = path.join(__dirname, 'fixtures', 'fake-claude.js');
 const SRC = 'toneup-sunscreen-r1';
@@ -52,6 +52,23 @@ test('인자: 입력ID·묶음·반복·비교판·dry-run', () => {
   assert.equal(o.dryRun, true);
   assert.throws(() => parseArgs(['--bogus']), /알 수 없는 옵션/);
   assert.throws(() => parseArgs(['--repeat', 'x']), /정수/);
+});
+
+test('스킨케어 평가 묶음은 정상 3개·공통 경계 4개를 선택하고 과거 입력은 남겨요', () => {
+  const ids = loadSuite('skincare');
+  assert.equal(ids.length, 7);
+  assert.deepEqual(parseArgs(['--suite', 'skincare', '--batch', 'skincare-v2', '--dry-run']).suite, 'skincare');
+  assert.throws(() => parseArgs(['--suite']), /평가 묶음/);
+  assert.throws(() => parseArgs(['--suite', '../secret']), /평가 묶음/);
+  assert.throws(() => parseArgs(['--suite', 'skincare', 'eval-a']), /함께/);
+  assert.throws(() => loadSuite('../secret'), /형식/);
+  const inputsDir = path.join(ROOT, 'eval', 'inputs');
+  const checklists = ids.map((id) => JSON.parse(fs.readFileSync(path.join(inputsDir, id, 'checklist.json'))));
+  assert.equal(checklists.filter((x) => x.type === 'normal').length, 3);
+  assert.equal(checklists.filter((x) => x.type === 'boundary').length, 4);
+  assert.ok(fs.existsSync(path.join(inputsDir, 'eval-oat-drink', 'input.md')), '과거 비교 입력은 보존해요');
+  const planned = planRuns({ inputIds: ids, batch: 'skincare-check', inputsDir, runsDir: path.join(os.tmpdir(), `no-runs-${Date.now()}`) });
+  assert.deepEqual(planned.map((x) => x.inputId), ids);
 });
 
 test('실행 계획: 실행ID 규칙, 묶음 이름 필수, 없는 입력·이미 있는 실행은 시작 전에 멈춤', () => {
