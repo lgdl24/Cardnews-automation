@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { Link } from 'react-router';
 import { Icon } from '../../components/Icon';
-import { GlowifResearchHistory } from '../studio/GlowifResearchHistory';
+import type { ReviewCategory, ReviewRunSummary } from '../../studio/api';
+import '../review/review.css';
 import { employeeStatusLabel, type Employee } from './office-model';
 import materialsPortrait from './assets/portrait-materials.webp';
 import researchPortrait from './assets/portrait-research.webp';
@@ -22,17 +24,20 @@ interface Props {
   ready: boolean;
   close: () => void;
   upload: (file: File, reviewFirst: boolean) => void;
-  search: (() => void) | null;
-  searchFinished?: string | null;
-  productName: (id: string) => string | undefined;
+  /** 후기 리뉴얼 제안: 카테고리 TOP10 찾기 시작 */
+  search: ((category: string) => void) | null;
+  categories: ReviewCategory[];
+  latestRun?: ReviewRunSummary;
   openProduction: (section: 'results' | 'manage') => void;
 }
 
-export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search, searchFinished, productName, openProduction }: Props) {
+export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search, categories, latestRun, openProduction }: Props) {
   const title = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const isMaterials = employee.id === 'materials';
   const [reviewFirst, setReviewFirst] = useState(false);
+  const [category, setCategory] = useState<string | null>(null);
+  const picked = category ?? categories[0]?.id ?? null;
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
 
   function dismiss() {
@@ -84,12 +89,25 @@ export function OfficeWorkDialog({ employee, tasks, ready, close, upload, search
             </label>
             </>
           ) : <p className="office-muted">작업실에 연결되면 PDF를 올릴 수 있어요.</p>)}
-          {employee.id === 'research' && !tasks.length && !search && <p className="office-muted">후기 검색 연결을 확인하고 있어요.</p>}
+          {employee.id === 'research' && !tasks.length && !search && <p className="office-muted">작업실 연결을 확인하고 있어요.</p>}
           {search && !tasks.length && <>
-            <p className="office-muted">공개 후기를 조사해 가상 제품을 기획하고 카드뉴스를 만들어요.</p>
-            <button type="button" className="btn btn-primary" onClick={search}>후기 검색하고 카드 만들기</button>
+            <p className="office-muted">올리브영 스킨케어 카테고리 판매 상위 10개를 찾아요. 작업실에서 제품별 후기를 최신순·추천순·별점 낮은 순으로 캡처해 올리면 리뉴얼 제안을 만들어요.</p>
+            <div className="review-categories" role="radiogroup" aria-label="분석할 카테고리">
+              {categories.map((c) => (
+                <label key={c.id} className={`review-chip${picked === c.id ? ' is-on' : ''}`}>
+                  <input type="radio" name="office-review-category" value={c.id} checked={picked === c.id} onChange={() => setCategory(c.id)} />
+                  {c.label}
+                </label>
+              ))}
+            </div>
+            <button type="button" className="btn btn-primary" disabled={!picked} onClick={() => { if (picked) search(picked); }}>TOP10 찾기</button>
           </>}
-          {employee.id === 'research' && search && <GlowifResearchHistory updated={searchFinished} productName={productName} />}
+          {employee.id === 'research' && latestRun && (
+            <div className="office-result-actions">
+              <p className="office-muted">최근 분석: {latestRun.category_label} · 제품 {latestRun.products}개 · 제안 {latestRun.proposals}개 — {latestRun.message}</p>
+              <Link className="btn" to={`/review?run=${latestRun.run_id}`}>작업실에서 캡처 올리기·제안 보기</Link>
+            </div>
+          )}
           {employee.id === 'production' && <div className="office-result-actions office-production-actions">
             <button className="btn btn-primary" type="button" onClick={() => openProduction('results')}>결과물 보기</button>
             <button className="btn" type="button" onClick={() => openProduction('manage')}>제작 관리</button>

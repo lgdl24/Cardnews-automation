@@ -2,6 +2,10 @@ node_modules/
 products/*/output/
 products/*/.job.json
 products/.ig-publish-locks/
+# 후기 리뉴얼 제안 기록·후기 캡처 (작업실 전용, 저장소에 올리지 않음)
+products/.review-renewal/
+products/.review-renewal.lock/
+# 예전 Glowif 데이터 (기능은 12-02 삭제, 남아 있는 로컬 폴더가 올라가지 않게)
 products/glowif-*/
 products/.glowif-*.lock/
 products/.glowif-web/

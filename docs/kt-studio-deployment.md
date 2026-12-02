@@ -145,17 +145,13 @@ sudo systemctl daemon-reload && sudo systemctl enable --now cardnews-deploy.time
 
 배포 스크립트·`notify.py`는 자동 배포 대상이 아니라서, 바뀌면 `/opt/cardnews/deploy/`에 직접 설치해요(root, 0750).
 
-## Glowif 하루 한 번 (#129·#142)
+## 후기 리뉴얼 제안 (12-02, Glowif 삭제)
 
-Codex 공개 웹 검색으로 가상 제품 초안을 최대 하나씩 만들어요(`docs/glowif.md`). 작업실의 **지금 검색하고 초안 만들기**에서도 같은 검색 기록을 써요. 기존 작업실 계정·제품 폴더·Codex 로그인을 사용해요.
+예전 Glowif 새벽 타이머(`cardnews-glowif.timer`)는 없어졌어요. 후기 리뉴얼 제안은 사람이 후기 캡처를 올려야 해서 자동 실행이 없어요(`docs/review-renewal.md`). 작업실 계정의 Claude Code 로그인을 써요(TOP10 검색은 WebSearch만, 분석은 캡처 파일만 읽음).
 
-- 검색 기록은 제품 폴더의 숨김 하위 폴더 `.glowif-web/`에 저장해요. 기존 AI-Hub 리뷰 ZIP은 별도 파일 입력용이에요.
-- 서비스·타이머: `ops/kt/glowif/cardnews-glowif.{service,timer}` → `/etc/systemd/system/`, `systemctl enable --now cardnews-glowif.timer`. 자동 배포 대상이 아니라 바뀌면 직접 설치해요.
-- 확인: `systemctl list-timers cardnews-glowif.timer` · 기록 `journalctl -u cardnews-glowif -n 20`
-- 검색 상태만 보기: `sudo -u cardnews-studio env CARDNEWS_PRODUCTS_DIR=/var/lib/cardnews/products /opt/cardnews/runtime/node/bin/node /opt/cardnews/app/scripts/glowif.js --daily --dry-run`
-- 지금 한 번 실행: 작업실 버튼 또는 `sudo systemctl start cardnews-glowif`. 충분한 근거가 있으면 제품 누끼와 검토 대기 구성안을 만들어요.
-- 기존 서버의 서비스는 ZIP이 있는 동안 새 코드에서도 그대로 실행돼요. 새 서비스 파일을 설치해 `ConditionPathExists`를 제거한 뒤에는 ZIP 보관 위치와 무관하게 동작해요. 기존 타이머 시각은 유지해요.
-- 만드는 동안(`products/.glowif-*.lock`)에는 자동 배포를 미뤄요.
+- **병합 뒤 서버에서 한 번:** `sudo systemctl disable --now cardnews-glowif.timer` → `sudo rm /etc/systemd/system/cardnews-glowif.{service,timer}` → `sudo systemctl daemon-reload`. 그대로 두면 지워진 `scripts/glowif.js`를 실행하려다 매일 실패해요.
+- 예전 가상 제품 폴더(`products/glowif-…`)와 기록(`products/.glowif-web/`)은 작업실에서 일반 제품으로 보이거나 쓰이지 않아요. 지울지는 사람이 정해요.
+- 기록은 `products/.review-renewal/`, 작업하는 동안 `products/.review-renewal.lock`이 있으면 자동 배포를 미뤄요(`busy-check.py`, 자동 배포 대상이 아니라 `/opt/cardnews/deploy/`에 직접 설치).
 
 ## 설치 후 확인
 

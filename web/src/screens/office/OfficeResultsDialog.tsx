@@ -3,7 +3,6 @@ import { Icon } from '../../components/Icon';
 import { downloadBlob } from '../../lib/download';
 import { buildZip } from '../../lib/zip';
 import { pngUrl, studioFetch, usePolling, type ProductDetail, type ProductSummary } from '../../studio/api';
-import { GlowifResearchHistory } from '../studio/GlowifResearchHistory';
 import { OfficeIdeaList } from './OfficePdfReview';
 import { OfficeResultPublishing } from './OfficeResultPublishing';
 
@@ -22,8 +21,8 @@ export function isOfficeResult(product: ProductSummary) {
     !product.running && !product.queued && !product.ai_busy);
 }
 
-const sourceLabel = (p: ProductSummary) => p.glowif?.source === 'editorial-concept' ? '가상 기획' : p.glowif ? '후기 조사' : '직접 입력';
-type Filter = 'all' | 'research' | 'direct';
+const sourceLabel = (p: ProductSummary) => p.office_preview?.pdf ? 'PDF로 시작' : '직접 입력';
+type Filter = 'all' | 'pdf' | 'direct';
 const resultState = (product: ProductSummary) => product.instagram?.published ? '게시 완료'
   : product.instagram?.scheduled_at ? '게시 예약' : product.stage === 'approved' ? '승인 완료'
     : product.office_attention || product.office_preview?.notice ? '초안 · 제작 멈춤' : '검토 필요';
@@ -43,7 +42,7 @@ export function OfficeResultsDialog({ products, loading, close, manage, update, 
     [selected?.id], () => null,
   );
   const result = detail.data?.id === selected?.id ? detail.data : null;
-  const visible = products.filter((p) => filter === 'all' || (filter === 'research') === Boolean(p.glowif));
+  const visible = products.filter((p) => filter === 'all' || (filter === 'pdf') === Boolean(p.office_preview?.pdf));
   const cards = result?.pngs ?? [];
   const active = preview === null ? null : cards[preview];
   const url = (card: { file: string; v: number }) => pngUrl(selected!.id, card.file, card.v);
@@ -113,8 +112,6 @@ export function OfficeResultsDialog({ products, loading, close, manage, update, 
             <span className="office-review-state">{resultState(result ?? selected)}</span>
             {result?.office_preview?.pdf && !result.ai_card?.applied.length && <span className="office-result-source">기본 템플릿</span>}
             {result?.office_ideas && !publish && preview === null && <OfficeIdeaList ideas={result.office_ideas} />}
-            {selected.glowif?.run_id && !publish && preview === null && <GlowifResearchHistory runId={selected.glowif.run_id}
-              productName={(id) => id === selected.id ? selected.name : undefined} />}
             {downloadError && <p role="alert">{downloadError}</p>}
             {detail.error ? <p role="alert">카드 이미지를 불러오지 못했어요.</p>
               : !result ? <p role="status">카드 이미지를 불러오고 있어요.</p>
@@ -143,7 +140,7 @@ export function OfficeResultsDialog({ products, loading, close, manage, update, 
         ) : (
           <section className="office-result-detail">
             <div className="office-result-actions" role="group" aria-label="제작 출처">
-              {([['all', '전체'], ['research', '후기 조사'], ['direct', '직접 입력']] as const).map(([value, label]) => (
+              {([['all', '전체'], ['pdf', 'PDF로 시작'], ['direct', '직접 입력']] as const).map(([value, label]) => (
                 <button key={value} type="button" className={`btn btn-small${filter === value ? ' btn-primary' : ''}`}
                   aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
               ))}

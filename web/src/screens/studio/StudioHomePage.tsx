@@ -2,19 +2,18 @@
 // 로컬 제작 API(npm run studio)가 켜져 있을 때만 쓸 수 있음. 제품 목록: 대표 카드·상태·이어서 할 일
 import { Link, useSearchParams } from 'react-router';
 import { Icon } from '../../components/Icon';
-import { imageUrl, pngUrl, studioFetch, usePolling, useStudioStatus, type ProductSummary } from '../../studio/api';
+import { pngUrl, studioFetch, usePolling, useStudioStatus, type ProductSummary } from '../../studio/api';
 import { workStatus, type WorkStatus } from '../../studio/status';
 import { formatDateTime } from '../../data/format';
 import { EmptyState, ErrorState, Loading } from '../../components/StateView';
 import { StudioOff, ClaudeStatus } from './StudioCommon';
-import { GlowifResearch } from './GlowifResearch';
 import './studio.css';
 
-export function StudioHomePage({ glowifOnly = false }: { glowifOnly?: boolean }) {
+export function StudioHomePage() {
   const { status } = useStudioStatus();
   if (status === undefined) return <div className="page"><Loading /></div>;
   if (status === null) return <StudioOff />;
-  return <StudioHome glowifOnly={glowifOnly} />;
+  return <StudioHome />;
 }
 
 const FILTERS: { key: 'all' | WorkStatus['filter']; label: string }[] = [
@@ -26,14 +25,14 @@ const FILTERS: { key: 'all' | WorkStatus['filter']; label: string }[] = [
   { key: 'approved', label: '승인 완료' },
 ];
 
-function StudioHome({ glowifOnly }: { glowifOnly: boolean }) {
+function StudioHome() {
   const [params, setParams] = useSearchParams();
   const filter = params.get('stage') ?? 'all';
   const query = params.get('q') ?? '';
   const change = (key: string, value: string) =>
     setParams((prev) => { const p = new URLSearchParams(prev); if (value && value !== 'all') p.set(key, value); else p.delete(key); return p; }, { replace: true });
   const { status } = useStudioStatus();
-  const list = usePolling(() => studioFetch<{ products: ProductSummary[] }>(glowifOnly ? '/products?source=glowif' : '/products'), [glowifOnly], (d) => (d && d.products.some((p) => p.running || p.queued) ? 2000 : 8000));
+  const list = usePolling(() => studioFetch<{ products: ProductSummary[] }>('/products'), [], (d) => (d && d.products.some((p) => p.running || p.queued) ? 2000 : 8000));
 
   const products = (list.data?.products ?? []).map((p) => ({ p, s: workStatus(p) }));
   const count = (key: string) => (key === 'all' ? products.length : products.filter((x) => x.s.filter === key).length);
@@ -46,13 +45,12 @@ function StudioHome({ glowifOnly }: { glowifOnly: boolean }) {
     <div className="page">
       <div className="page-heading">
         <div>
-          <h1 className="page-title">{glowifOnly ? 'Glowif' : '제작 작업실'}</h1>
-          <p className="page-desc">{glowifOnly ? '리뷰에서 발견한 불편을 바탕으로 만든 가상 제품과 카드뉴스를 검토해요.' : '자료를 넣고, 구성안과 카드를 검토해 승인하세요. 사람이 승인하기 전에는 다음 단계로 넘어가지 않아요.'}</p>
+          <h1 className="page-title">제작 작업실</h1>
+          <p className="page-desc">자료를 넣고, 구성안과 카드를 검토해 승인하세요. 사람이 승인하기 전에는 다음 단계로 넘어가지 않아요.</p>
         </div>
-        {!glowifOnly && <Link to="/studio/new" className="btn btn-primary"><Icon name="plus" size={18} /> 새 제작</Link>}
+        <Link to="/studio/new" className="btn btn-primary"><Icon name="plus" size={18} /> 새 제작</Link>
       </div>
       {status && <ClaudeStatus info={status.claude} />}
-      {glowifOnly && <GlowifResearch onDraft={list.refresh} />}
 
       <div className="toolbar">
         <div className="filter-tabs" role="group" aria-label="제작 상태">
@@ -75,9 +73,9 @@ function StudioHome({ glowifOnly }: { glowifOnly: boolean }) {
         {list.error && list.data && <p className="notice notice-warn" role="status">작업실과 연결이 잠시 끊겼어요. 자동으로 다시 확인하고 있어요.</p>}
         {!list.data && !list.error && <Loading />}
         {list.data && products.length === 0 && (
-          <EmptyState title={glowifOnly ? '아직 Glowif 초안이 없어요' : '아직 만든 제품이 없어요'}>
-            <p>{glowifOnly ? '공개 후기에서 반복된 불편을 찾으면 검토할 초안이 여기에 표시돼요.' : '제품 자료와 사진을 넣으면 Claude가 구성안을 만들어요.'}</p>
-            {!glowifOnly && <Link to="/studio/new" className="btn btn-primary"><Icon name="plus" size={18} /> 첫 제작 시작하기</Link>}
+          <EmptyState title="아직 만든 제품이 없어요">
+            <p>제품 자료와 사진을 넣으면 Claude가 구성안을 만들어요.</p>
+            <Link to="/studio/new" className="btn btn-primary"><Icon name="plus" size={18} /> 첫 제작 시작하기</Link>
           </EmptyState>
         )}
         {visible.length > 0 && (
@@ -109,8 +107,6 @@ function ProductTile({ p, s }: { p: ProductSummary; s: WorkStatus }) {
       <div className="studio-tile-thumb">
         {p.thumb ? (
           <img src={pngUrl(p.id, p.thumb.file, p.thumb.v)} alt="" loading="lazy" width={1080} height={1080} />
-        ) : p.glowif ? (
-          <img src={imageUrl(p.id, 'main.png')} alt="" loading="lazy" width={1080} height={1080} className="glowif-product-thumb" />
         ) : (
           <span className="studio-tile-empty">
             {p.running ? <span className="spinner spinner-sm" aria-hidden="true" /> : <Icon name={p.queued ? 'clock' : s.tone === 'failed' ? 'alert' : 'image'} size={22} />}
@@ -122,7 +118,6 @@ function ProductTile({ p, s }: { p: ProductSummary; s: WorkStatus }) {
       <div className="studio-tile-body">
         <span className={`pill pill-${s.tone}`}>{s.label}</span>
         <strong className="studio-tile-name">{p.name}</strong>
-        {p.glowif && <span className="studio-tile-meta">{p.glowif.label} · {p.glowif.source === 'editorial-concept' ? '가상 기획' : `${p.glowif.source === 'web-search' ? '공개 후기' : '리뷰'} ${p.glowif.reviews.toLocaleString('ko-KR')}건 · 상품명 ${p.glowif.products.toLocaleString('ko-KR')}개`}</span>}
         <span className="studio-tile-meta">{[p.brand, p.id].filter(Boolean).join(' · ')}</span>
         {p.instagram && (p.instagram.scheduled_at || p.instagram.published || p.instagram.state === 'unknown') && (
           <span className="studio-tile-ig">

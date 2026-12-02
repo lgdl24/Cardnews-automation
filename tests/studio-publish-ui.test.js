@@ -72,7 +72,7 @@ async function open(t, { ig, width = 1440, scheme = 'light', requests = [], onWr
     if (u.pathname.endsWith('/status')) return route.fulfill({ json: status });
     if (u.pathname.endsWith('/jobs')) return route.fulfill({ json: status.jobs });
     if (u.pathname.endsWith('/products')) return route.fulfill({ json: { products: [product] } });
-    if (u.pathname.endsWith('/glowif/research')) return route.fulfill({ status: 404, json: { error: 'Unavailable' } });
+    if (u.pathname.endsWith('/review')) return route.fulfill({ status: 404, json: { error: 'Unavailable' } });
     if (u.pathname.endsWith('/instagram/account')) return route.fulfill({ json: { ok: true, username: 'glowif_lab', login: 'Unified Login', used: 1, total: 100 } });
     if (u.pathname.endsWith('/instagram')) return route.fulfill({ json: state.ig });
     return route.fulfill({ json: product });

@@ -2,6 +2,15 @@
 
 프로젝트 개발을 교대할 때 실제 파일·Git 상태와 함께 확인한다. 운영 규칙은 [project-context.md](project-context.md), 카드 제작 상태·승인은 해당 제품 데이터와 제작 로그가 기준이다.
 
+## 현재 작업 — 스킨케어 제품군 · 후기 리뉴얼 제안 (Claude, 2026-12-02, 이용석)
+
+- 결정(이용석, 12-02): 담당 구분 없이 진행. 대상을 뷰티 전체에서 **스킨케어 제품군**으로 좁혀요. **Glowif(후기 → 가상 제품·누끼·카드 5장)는 전부 삭제**하고, 후기 분석은 **기존 제품 리뉴얼 제안**만 해요. 결과물은 제안서 화면(마크다운 내려받기)이고 카드뉴스는 만들지 않아요.
+- 데이터 출처: 올리브영 robots.txt가 일반 봇 수집을 전부 막아서(`User-agent: *` `Disallow: /`) 직접 수집하지 않아요. TOP10은 Claude Code **WebSearch만**(페이지 열기 없음), 후기는 **사람이 올리브영에서 정렬별로 캡처해 올림**, 분석은 Claude Code가 캡처 파일만 읽음. 얼타·틱톡샵(약관), 네이버 블로그(AI 봇 차단)도 쓰지 않아요. [기능 안내](review-renewal.md)
+- 흐름: 카테고리(`config/review-categories.json`) → TOP10 → 제품×정렬(최신·추천·별점 낮은 순) 캡처, 칸마다 2장 → 제품마다 `claude -p`(Read·Glob, 캡처 폴더만)로 정렬당 5건 요약·장점/불편 → 코드가 제품별 집계 → 리뉴얼 제안(keep·fix·direction, 주의 표현·지시문·숫자 검사, 실패 시 집계 기본안) → 캡처 원본 삭제.
+- 바뀐 파일: 새 `scripts/lib/review-renewal.js`·`web/src/screens/review/`·`tests/review-renewal.test.js`·`docs/review-renewal.md`. 삭제: `scripts/glowif.js`·`glowif-scan.py`·`lib/glowif-*.js` 5개·`config/glowif.json`·`ops/kt/glowif/`·`docs/glowif.md`·Glowif 테스트·작업실 Glowif 화면. Glowif 전용 규칙 제거: `validate.js`(glowifRules)·`job-runner.js`(가상 기획 문구·편집 출력)·`ai-card.js`(Glowif 프롬프트)·`ai-cards.js`·`render.js`·`publish-check.js`(GPT 5장 게이트)·`studio-api.js`(ai_pending·`/glowif/*` → `/review/*`). 오피스: 후기 직원 = TOP10 찾기 + 작업실 링크, 결과물 필터 'PDF로 시작/직접 입력', 간판 SKINCARE STUDIO. `busy-check.py` 잠금 `.review-renewal.lock`. 스킨케어 명칭(README·CLAUDE.md 제목·package.json·Footer·project-context 등).
+- 검증(12-02, Windows): `npm test` 300개 중 290 통과, 실패 8개는 기존 환경 문제(`python3` 스토어 바로가기 6 — 진짜 python3로 `deploy.test.js` 10/10 통과, Linux 소켓 2). `tests/review-renewal.test.js` 6/6. 화면 검사 순차 실행 42개 중 39 통과, 실패 3개(평가 대시보드 2·결과 비교 1)는 바꾸지 않은 main에서도 같게 실패. 웹 타입 검사·빌드·`check:web` 통과. 실제 Claude WebSearch로 크림 TOP10 찾기 성공(10개, 52초, 상품 번호는 검색 결과에 없어 올리브영 검색 주소로 연결). 시험 폴더에서 화면 캡처 올리기 API 연결 확인. **실제 후기 캡처 분석은 아직 안 돌려 봄.**
+- 남은 일: ① 실제 후기 캡처 2~3개로 분석 확인 ② 병합 뒤 KT에서 예전 `cardnews-glowif.timer` 끄고 지우기(`kt-studio-deployment.md`) ③ KT의 `products/glowif-…`·`.glowif-web/` 정리 여부 결정 ④ `config/instagram.json` 해시태그 '뷰티'·캡션 지시문은 caption-v1 영향이라 손대지 않음 ⑤ CLAUDE.md는 제목·첫 문장만 → 규칙 버전 v2 유지(사람 결정) ⑥ 노션 트래커 갱신.
+
 ## 현재 작업 — 배포 오피스 3D 파일 #148
 
 - KT 배포 웹이 오피스의 GLB 모델을 404로 응답해 3D가 2D로 전환됐어요. 배포용 서버에 `.glb` 응답 유형을 등록했어요. 개발용 서버는 이미 GLB를 제공하고 있었어요. [이슈 #148](https://github.com/lgdl24/Cardnews-automation/issues/148)
@@ -49,6 +58,7 @@
 
 | 날짜 | 도구 | 이슈·브랜치 | 바뀐 점 |
 |---|---|---|---|
+| 2026-12-02 | Claude | `feat/150-review-renewal` · #150 | **Glowif 삭제 → 후기 리뉴얼 제안 · 스킨케어 제품군**: `/glowif`·`npm run glowif`·`scripts/glowif.js`·`lib/glowif-*`·Glowif 전용 검증·GPT 5장 게이트·KT 타이머 없음. 새 `/review`(작업실 메뉴 "후기 리뉴얼 제안"), API `/api/studio/review`, `scripts/lib/review-renewal.js`. TOP10은 Claude Code WebSearch만, 후기는 사람이 올린 정렬별 캡처만 읽음(올리브영 직접 수집 금지). 잠금 `products/.review-renewal.lock` |
 | 2026-12-01 | Codex | #148 · `fix/148-office-glb` | 배포 웹에서 오피스 GLB 모델 파일을 제공해 3D가 2D로 넘어가는 오류를 고쳤어요. |
 | 2026-12-01 | Codex | #146 · [PR #147](https://github.com/lgdl24/Cardnews-automation/pull/147) | 2D 오피스 흐름 검사에서 3D 렌더링을 대체해 CI의 보기 전환 시간 초과를 막아요. 네 직원과 360도 오피스는 그대로 제공해요. |
 | 2026-12-01 | Codex | #144 · [PR #145](https://github.com/lgdl24/Cardnews-automation/pull/145) | `/office`에서 하단 바로 3D 업무 공간을 이동해요. 캐릭터 모달에서 실제 PDF 추출·Glowif 검색을 연결하고 검토와 결과를 체험해요. |
@@ -59,7 +69,6 @@
 | 2026-11-24 | Claude | #132 · `fix/132-nfd-filenames` | **Mac 한글 파일 이름**: Mac은 파일 이름을 자모를 푼 NFD로 넘겨 `가-힣` 검사에 걸렸음(자료로 채우기 거절, 제품 사진 이름이 `image.png`로 바뀜). 브라우저(`ProductFormPage` 파일 이름 정리·자료 이름)와 서버(`extract-input` 자료 이름·`studio-api` 이미지 이름) 모두 `normalize('NFC')` 뒤 검사 |
 | 2026-11-24 | Claude | #129 · `feat/129-glowif-daily` | **Glowif 하루 한 번**: `npm run glowif -- <ZIP> --daily`는 근거 기준을 넘는 주제 중 초안·잠금이 없는 첫 주제 하나만 만들고, 없으면 GPT 호출 없이 끝남(`--dry-run`은 고르기만). 이전에는 1순위 주제가 있으면 "이미 만든 주제"로 끝나 다음 주제로 넘어가지 않았음. KT `cardnews-glowif.timer`(매일 04:13±10분, 작업실 계정), ZIP은 서버 `/var/lib/cardnews/glowif/aihub-71603.zip`(작업실 계정만 읽기, 저장소·웹에 없음). Glowif 잠금 중에는 자동 배포 미룸(`busy-check.py`). 운영 안내 「Glowif 하루 한 번」 |
 | 2026-11-24 | Codex | #127 · `feat/127-glowif-review-drafts` | **Glowif 첫 제작 흐름**. 로컬 AI-Hub ZIP 집계 → 가상 제품 누끼·v2 구성안 → Glowif 목록 → 기존 구성안 승인·문구 검증·GPT 5장 디자인·최종 검토를 연결했어요. [실행과 검토 방법](glowif.md) |
-| 2026-11-24 | Claude | #125 · `fix/125-friendly-failures` | **웹 구성안이 입력 확인에서 항상 멈추던 문제**: `package.json`의 게시 전 점검 이름 `precheck`를 npm이 `npm run check` 앞에 자동 실행(제품ID 없이 실패) → **`npm run publish-check`로 이름 변경**, `pre·post` 이름 충돌 검사 추가(`tests/job-runner.test.js`). **실패 안내를 쉬운 말로**: `web/src/studio/status.ts`의 `failureGuide`(오류 코드+Claude 글 → 입력/카드/다시/기다림/관리자), 고칠 곳 목록(입력 칸 이름을 누르면 `/studio/<id>/edit?field=<칸>`으로 이동·표시, 카드 번호·칸), 원문·오류 코드는 「자세한 기록」에 접고 복사. 입력 확인·검증·카드별 문제·제작 기록의 오류 코드도 우리말 꼬리표. 인스타 오류 안내(`explain`)도 할 일 먼저·관리자 단서는 괄호 |
 
 ## 현재 작업 — Glowif 공개 후기 검색 #142 (Codex, 2026-12-01)
 

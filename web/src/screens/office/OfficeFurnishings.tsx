@@ -188,7 +188,7 @@ function Monitor({ at, turn = 0, employee, small = false }: { at: Vec; turn?: nu
       ctx.fillRect(0, 27, 54, 203);
       ctx.fillStyle = theme[0];
       ctx.font = '600 11px system-ui, sans-serif';
-      ctx.fillText('GLOWIF', 14, 18);
+      ctx.fillText('REVIEW', 14, 18);
       for (let i = 0; i < 5; i++) {
         ctx.globalAlpha = i === 0 ? .9 : .44;
         ctx.fillRect(12, 44 + i * 23, 21 + i % 3 * 4, 4);

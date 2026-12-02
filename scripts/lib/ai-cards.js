@@ -1,5 +1,5 @@
 // AI 디자인 카드를 최종 카드에 넣는 공통 규칙 (브라우저 없이)
-//   - 기본은 첫·마지막 카드, Glowif는 전체 (aiTargets)
+//   - 기본은 첫·마지막 카드, 오피스 PDF 제작은 전체 (aiTargets)
 //   - 신선도: 카드 문구·사진·템플릿으로 만든 key가 AI 카드를 만들 때와 같아야 씀 (문구를 고치면 다시 만들어야 함)
 //   - 적용: output/png/card-NN.png 를 AI 카드로 바꾸고, 템플릿 출력은 output/ai-card/template-card-NN.png 로 보관
 //   render.js(다시 출력해도 AI 카드 유지), ai-card.js(만든 뒤 바로 적용), 작업실·피그마 내보내기가 같이 씀
@@ -7,7 +7,6 @@ const { officePreviewOf } = require('./office-preview');
 const { inheritGroup } = require('./common');
 const crypto = require('crypto');
 const { samePng } = require('./ai-disclosure');
-const { glowifInfo } = require('./glowif-product');
 const fs = require('fs');
 const path = require('path');
 
@@ -15,7 +14,7 @@ const pad = (n) => String(n).padStart(2, '0');
 
 function aiTargets(cards, productDir) {
   const list = cards || [];
-  if (productDir && (glowifInfo(productDir) || officePreviewOf(productDir)?.pdf === true)) return list.map((c) => c.no);
+  if (productDir && officePreviewOf(productDir)?.pdf === true) return list.map((c) => c.no);
   const first = list[0];
   const last = list[list.length - 1];
   return [first, last].filter((c, i, arr) => c && arr.indexOf(c) === i).map((c) => c.no);
@@ -24,13 +23,6 @@ function aiTargets(cards, productDir) {
 function cardKey(card, productDir) {
   const body = JSON.stringify({ copy: card.copy || {}, image: card.image || null, template: card.template || null });
   const hash = crypto.createHash('sha1').update(body);
-  if (productDir && glowifInfo(productDir)) {
-    hash.update(`glowif-v1:${card.role}`);
-    if (card.image === 'main.png') {
-      const file = path.join(productDir, 'images', 'main.png');
-      if (fs.existsSync(file)) hash.update(fs.readFileSync(file));
-    }
-  }
   if (productDir && officePreviewOf(productDir)?.pdf === true) {
     hash.update(`office-series-v1:${card.no}:${card.role}`);
     const cover = JSON.parse(fs.readFileSync(path.join(productDir, 'cards.json'), 'utf8')).cards[0];

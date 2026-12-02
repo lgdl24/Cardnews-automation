@@ -47,12 +47,7 @@ const summaries = [
   { id: 'sun-done', name: '톤업 선크림', brand: 'Brand', stage: 'approved', updated_at: ago(86400), running: false, thumb: { file: 'card-01.png', v: 1 }, png_count: 5, last_job: { kind: 'copy', ok: true, error_code: null, ts: ago(86400) } },
 ];
 
-const glowif = {
-  ...summaries[1], id: 'glowif-light-layer-gel', name: 'GLOWIF 라이트 레이어 젤',
-  glowif: { label: '바른 뒤 끈적임', reviews: 588, products: 120 },
-};
-
-async function open(t, url, { width = 1440, scheme = 'light', product = detail(), requests = [], research } = {}) {
+async function open(t, url, { width = 1440, scheme = 'light', product = detail(), requests = [], review } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 1000 }, colorScheme: scheme, reducedMotion: 'reduce' });
   t.after(() => context.close());
   const page = await context.newPage();
@@ -66,14 +61,16 @@ async function open(t, url, { width = 1440, scheme = 'light', product = detail()
     const png = u.pathname.match(/\/files\/png\/(card-\d{2}\.png)$/);
     if (png) return route.fulfill({ path: path.join(PNG_DIR, png[1]), contentType: 'image/png' });
     if (/\/files\/images\//.test(u.pathname)) return route.fulfill({ path: path.join(PNG_DIR, 'card-01.png'), contentType: 'image/png' });
-    if (u.pathname.endsWith('/glowif/research')) {
-      if (req.method() === 'POST') requests.push({ method: 'POST', path: u.pathname });
-      return route.fulfill({ json: research?.(req.method()) ?? { status: 'idle' } });
+    if (/\/api\/studio\/review(\/|$)/.test(u.pathname)) {
+      const body = req.method() === 'POST' ? req.postDataJSON() : undefined;
+      if (req.method() === 'POST') requests.push({ method: 'POST', path: u.pathname, body });
+      const json = review?.(req.method(), u.pathname.replace(/^.*\/api\/studio\/review/, ''), body);
+      return json ? route.fulfill({ json }) : route.fulfill({ status: 404, json: { error: 'Unavailable' } });
     }
     if (req.method() !== 'GET') { requests.push({ method: req.method(), path: u.pathname, body: req.postDataJSON() }); return route.fulfill({ json: { product } }); }
     if (u.pathname.endsWith('/status')) return route.fulfill({ json: status });
     if (u.pathname.endsWith('/jobs')) return route.fulfill({ json: status.jobs });
-    if (u.pathname.endsWith('/products')) return route.fulfill({ json: { products: u.searchParams.get('source') === 'glowif' ? [glowif] : summaries } });
+    if (u.pathname.endsWith('/products')) return route.fulfill({ json: { products: summaries } });
     return route.fulfill({ json: product });
   });
   await page.goto(origin + url, { waitUntil: 'networkidle' });
@@ -98,45 +95,77 @@ async function captureAll(page, name) {
   }
 }
 
-test('Glowif 사이드바에서 리뷰 집계를 보고 기존 제품 검토 화면을 열어요', async (t) => {
-  const page = await open(t, '/studio', { product: detail({ id: glowif.id, name: glowif.name, glowif: glowif.glowif }), width: 375 });
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: 'Glowif', exact: true }).click();
-  await page.getByRole('heading', { name: 'Glowif', exact: true }).waitFor();
-  const tile = page.locator('.studio-tile').filter({ hasText: glowif.name });
-  await tile.waitFor();
-  assert.equal(await page.locator('.studio-tile').count(), 1);
-  assert.match(await tile.innerText(), /리뷰 588건.*상품명 120개/);
-  await noOverflow(page);
-  await tile.click();
-  await page.getByRole('heading', { name: glowif.name }).waitFor();
-  assert.match(page.url(), /\/studio\/glowif-light-layer-gel$/);
-  assert.equal(await page.getByRole('link', { name: 'Glowif 목록' }).getAttribute('href'), '/glowif');
+// 후기 리뉴얼 제안 (/review) 모의 데이터
+const reviewInfo = (runs = [], busy = null) => ({
+  categories: [{ id: 'toner', label: '스킨·토너' }, { id: 'cream', label: '크림' }, { id: 'lotion', label: '로션' }],
+  sorts: [{ id: 'latest', label: '최신순' }, { id: 'best', label: '추천순' }, { id: 'low', label: '별점 낮은 순' }],
+  per_sort: 5, files_per_slot: 2, busy, runs,
 });
+const reviewProducts = () => [1, 2].map((i) => ({
+  index: i - 1, rank: i, brand: '예시', name: `예시 수분 크림 ${i}`, url: `https://www.oliveyoung.co.kr/store/goods/getGoodsDetail.do?goodsNo=A00000000000${i}`, captures: {}, analysis: null,
+}));
+const reviewRun = (over = {}) => ({ run_id: 'abcdef123456', category: 'cream', category_label: '크림', created_at: ago(120), status: 'collecting', message: '크림 판매 상위 2개를 찾았어요.', products: reviewProducts(), analyzed_at: null, ...over });
+const summaryOf = (r) => ({ run_id: r.run_id, category: r.category, category_label: r.category_label, created_at: r.created_at, status: r.status, message: r.message, products: r.products.length, captured: r.products.filter((p) => Object.keys(p.captures).length).length, proposals: r.products.filter((p) => p.analysis?.direction).length });
 
-test('Glowif 검색 버튼은 실행 중 중복 클릭을 막고 새 구성안과 남은 후보를 보여줘요', async (t) => {
+test('후기 리뉴얼 제안: 카테고리로 TOP10을 찾고, 제품마다 정렬별 캡처를 올리면 칸이 채워져요', async (t) => {
   const requests = [];
-  let started = false;
-  let polls = 0;
-  const running = { status: 'running', message: '선정한 제품의 공개 후기를 확인하고 있어요.' };
-  const page = await open(t, '/glowif', {
+  let run = null;
+  const page = await open(t, '/studio', {
     width: 375, requests,
-    research: (method) => {
-      if (method === 'POST') { started = true; return running; }
-      if (!started) return { status: 'idle' };
-      if (++polls === 1) return running;
-      return { status: 'created', pending: 2, ready: 1, draft_id: glowif.id };
+    review: (method, p, body) => {
+      if (method === 'GET' && p === '') return reviewInfo(run ? [summaryOf(run)] : []);
+      if (method === 'POST' && p === '/runs') { run = reviewRun({ status: 'searching', message: '크림 판매 상위 제품을 찾고 있어요.', products: [] }); return run; }
+      if (method === 'GET' && p === `/runs/${run?.run_id}`) { if (run.status === 'searching') run = reviewRun(); return run; }
+      if (method === 'POST' && p.endsWith('/captures')) {
+        run.products[body.product].captures[body.sort] = body.files.length;
+        return run;
+      }
+      return null;
     },
   });
-  await page.getByRole('button', { name: '지금 검색하고 카드 만들기' }).click();
-  const button = page.getByRole('button', { name: '검색 작업 진행 중' });
-  await button.waitFor();
-  assert.equal(await button.isDisabled(), true);
-  const link = page.getByRole('link', { name: '새 구성안 보기' });
-  await link.waitFor();
-  assert.equal(await link.getAttribute('href'), `/studio/${glowif.id}`);
-  await page.getByText('보관한 후보 2개 · 제작 가능 1개').waitFor();
-  assert.deepEqual(requests, [{ method: 'POST', path: '/api/studio/glowif/research' }]);
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '후기 리뉴얼 제안', exact: true }).click();
+  // 첫 진입은 개발 서버가 화면 코드를 처음 만들어서 오래 걸릴 수 있어요
+  await page.getByRole('heading', { name: '후기 리뉴얼 제안', exact: true }).waitFor({ timeout: 30000 });
+  await page.getByRole('radio', { name: '크림' }).check();
+  await page.getByRole('button', { name: 'TOP10 찾기' }).click();
+  await page.getByText('크림 판매 상위 2개를 찾았어요.').waitFor();
+  const first = page.locator('.review-product').first();
+  assert.equal(await first.getByRole('link', { name: /올리브영에서 열기/ }).getAttribute('href'), 'https://www.oliveyoung.co.kr/store/goods/getGoodsDetail.do?goodsNo=A000000000001');
+  await page.getByLabel('예시 수분 크림 1 최신순 캡처 올리기').setInputFiles([path.join(PNG_DIR, 'card-01.png'), path.join(PNG_DIR, 'card-02.png')]);
+  await first.locator('.review-slot.is-filled').getByText('2장').waitFor();
+  assert.equal(await page.getByRole('button', { name: '캡처한 제품 1개 분석하기' }).isDisabled(), false);
+  const upload = requests.find((r) => r.path.endsWith('/captures'));
+  assert.deepEqual([upload.body.product, upload.body.sort, upload.body.files.map((f) => f.name)], [0, 'latest', ['card-01.png', 'card-02.png']]);
+  assert.ok(upload.body.files[0].data.startsWith('data:image/png;base64,'));
+  assert.deepEqual(requests[0], { method: 'POST', path: '/api/studio/review/runs', body: { category: 'cream' } });
+  assert.match(page.url(), /\/review\?run=abcdef123456$/);
   await noOverflow(page);
+});
+
+test('후기 리뉴얼 제안: 분석이 끝나면 제품별 리뉴얼 방향·장점·불편·읽은 후기 수를 보여주고 제안서를 내려받아요', async (t) => {
+  const products = reviewProducts();
+  products[0].analysis = {
+    counts: { latest: 5, best: 5, low: 4 }, written: true,
+    strengths: [{ aspect: '향', count: 6, keywords: ['무향'] }], pains: [{ aspect: '끈적임·유분', count: 7, keywords: ['끈적임'] }],
+    keep: '무향은 지켜요', fix: '끈적임을 줄여요', direction: '무향은 유지하고 끈적임을 줄인 가벼운 제형으로 바꿔요',
+    reviews: [{ sort: 'low', rating: 2, note: '바르고 나면 끈적임이 오래 남았어요', points: [] }],
+  };
+  products[1].analysis = { error: '이 제품의 캡처를 읽지 못했어요.' };
+  const run = reviewRun({ status: 'done', message: '제품 1개의 리뉴얼 제안을 만들었어요.', products, analyzed_at: ago(10) });
+  const page = await open(t, '/review', { review: (method, p) => (p === '' ? reviewInfo([summaryOf(run)]) : p === `/runs/${run.run_id}` ? run : null) });
+  await page.getByText('무향은 유지하고 끈적임을 줄인 가벼운 제형으로 바꿔요').waitFor();
+  const first = page.locator('.review-product').first();
+  assert.match(await first.innerText(), /1위[\s\S]*지킬 장점[\s\S]*무향[\s\S]*줄일 불편[\s\S]*끈적임[\s\S]*최신순 5건 · 추천순 5건 · 별점 낮은 순 4건/);
+  await page.getByText('이 제품의 캡처를 읽지 못했어요.').waitFor();
+  await page.locator('.review-run[aria-current="true"]').getByText('제안 완료').waitFor();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '제안서 내려받기' }).click()]);
+  assert.equal(download.suggestedFilename(), `renewal-cream-${run.analyzed_at.slice(0, 10)}.md`);
+  const text = fs.readFileSync(await download.path(), 'utf8');
+  assert.match(text, /# 크림 판매 상위 제품 리뉴얼 제안/);
+  assert.match(text, /리뉴얼 방향: 무향은 유지하고 끈적임을 줄인 가벼운 제형으로 바꿔요/);
+  assert.doesNotMatch(text, /예시 수분 크림 2/, '분석하지 못한 제품은 제안서에서 빼요');
+  await noOverflow(page);
+  await captureAll(page, 'review-renewal');
 });
 
 test('목록: 대표 카드·상태 배지·이어서 할 일, 실패만 따로 보기', async (t) => {

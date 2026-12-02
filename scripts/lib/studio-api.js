@@ -10,8 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 const aiCards = require('./ai-cards');
-const { glowifInfo } = require('./glowif-product');
-const { researchStatus, researchHistory } = require('./glowif-web');
+const review = require('./review-renewal');
 const brand = require('./brand');
 const { extractInput } = require('./extract-input');
 const { officePreviewPath, officePreviewOf } = require('./office-preview');
@@ -112,7 +111,9 @@ function createStudio({
   figmaExportFn,
   renderFn,
   aiCardFn,
-  glowifResearchFn,
+  // 후기 리뉴얼 제안 (테스트용 교체): TOP10 검색 (category) => rows, 캡처 분석 ({ product, files }) => raw
+  reviewSearchFn,
+  reviewAnalyzeFn,
   // 무드 '브랜드': 구성안 작업 전 브랜드 페이지 스냅샷, 문구·출력 작업 뒤 카드별 GPT 배경(A안, 글자는 코드). CARDNEWS_AI_BG=off 로 자동 배경 끔
   brandSnapshotFn,
   aiBgFn,
@@ -164,36 +165,86 @@ function createStudio({
 
   // 스크립트(check·validate·export)는 이 제품 폴더를 보도록 경로를 넘겨 별도 프로세스로 실행
   const scriptEnv = (extra = {}) => ({ ...process.env, CARDNEWS_PRODUCTS_DIR: productsDir, ...extra });
-  let glowifRun = null;
-  let glowifFailure = null;
-  function glowifStatus() {
-    const recorded = researchStatus(productsDir);
-    if (glowifRun && (!recorded.started_at || recorded.started_at < glowifRun)) {
-      return { status: 'running', step: 'discover', started_at: glowifRun, message: 'Codex 검색을 시작하고 있어요.' };
-    }
-    if (glowifFailure && (!recorded.started_at || recorded.started_at < glowifFailure.started_at)) return glowifFailure;
-    return recorded;
+  // ── 후기 리뉴얼 제안: TOP10 검색 → 사람이 올린 후기 캡처 → 제품별 분석·리뉴얼 제안 (한 번에 한 작업)
+  const reviewActive = new Set();
+  let reviewBusy = null;
+  const reviewInfo = {
+    categories: review.CATEGORIES.map(({ id, label }) => ({ id, label })),
+    sorts: review.SORTS,
+    per_sort: review.LIMITS.perSort,
+    files_per_slot: review.LIMITS.filesPerSlot,
+  };
+  function reviewRunOf(id) {
+    const run = review.recoverRun(review.readRun(productsDir, id), reviewActive);
+    if (!run) throw new HttpError(404, '후기 분석 기록을 찾지 못했어요.');
+    return run;
   }
-  function startGlowifResearch({ makeCards = false } = {}) {
-    if (glowifRun || glowifStatus().status === 'running') throw new HttpError(409, 'Glowif 검색이 이미 실행 중이에요.');
-    const started = new Date().toISOString();
-    glowifRun = started;
-    glowifFailure = null;
-    const execute = glowifResearchFn || (() => new Promise((resolve, reject) => {
-      const args = [path.join(root, 'scripts', 'glowif.js'), '--web', ...(makeCards ? ['--make-cards'] : [])];
-      const child = spawn(process.execPath, args, { cwd: root, env: scriptEnv(), stdio: 'ignore' });
-      child.on('error', reject);
-      child.on('close', (code) => code === 0 ? resolve() : reject(new Error('search failed')));
-    }));
-    Promise.resolve().then(() => execute({ makeCards })).then(() => {
-      const result = researchStatus(productsDir);
-      if (makeCards && result.status === 'created' && result.started_at >= started && result.draft_id) {
-        startResearchCards(result.draft_id);
+  function reviewBegin(id, kind, work) {
+    reviewBusy = kind;
+    reviewActive.add(id);
+    fs.mkdirSync(review.lockDir(productsDir), { recursive: true });
+    Promise.resolve().then(work).catch((error) => {
+      const run = review.readRun(productsDir, id);
+      if (!run) return;
+      run.status = kind === 'search' ? 'failed' : 'collecting';
+      run.message = error.message || '후기 작업을 끝내지 못했어요. 다시 실행해 주세요.';
+      review.saveRun(productsDir, run);
+    }).finally(() => {
+      reviewActive.delete(id);
+      reviewBusy = null;
+      fs.rmSync(review.lockDir(productsDir), { recursive: true, force: true });
+    });
+  }
+  function startReviewSearch(categoryId) {
+    const category = review.categoryOf(categoryId);
+    if (!category) throw new HttpError(400, '분석할 스킨케어 카테고리를 골라 주세요.');
+    if (reviewBusy) throw new HttpError(409, '후기 작업이 이미 실행 중이에요. 끝난 뒤 다시 시도해 주세요.');
+    const run = review.createRun(productsDir, category.id);
+    reviewBegin(run.run_id, 'search', async () => {
+      const rows = await (reviewSearchFn || ((c) => review.claudeSearch(c, { bin })))(category);
+      const cur = review.readRun(productsDir, run.run_id);
+      cur.products = review.selectProducts(rows);
+      cur.status = cur.products.length ? 'collecting' : 'failed';
+      cur.message = cur.products.length
+        ? `${category.label} 판매 상위 ${cur.products.length}개를 찾았어요. 제품마다 올리브영 후기를 정렬별로 캡처해 올려 주세요.`
+        : `${category.label} 판매 상위 제품을 찾지 못했어요. 잠시 뒤 다시 실행해 주세요.`;
+      review.saveRun(productsDir, cur);
+    });
+    return run;
+  }
+  function startReviewAnalyze(id) {
+    if (reviewBusy) throw new HttpError(409, '후기 작업이 이미 실행 중이에요. 끝난 뒤 다시 시도해 주세요.');
+    const run = reviewRunOf(id);
+    if (!['collecting', 'done'].includes(run.status)) throw new HttpError(409, '지금은 분석할 수 없어요.');
+    const targets = run.products.filter((p) => review.captureFiles(productsDir, run, p).length);
+    if (!targets.length) throw new HttpError(400, '후기 캡처를 한 제품 이상 올려 주세요.');
+    run.status = 'analyzing';
+    run.progress = { done: 0, total: targets.length };
+    run.message = `후기 캡처를 읽고 있어요 (0/${targets.length}).`;
+    review.saveRun(productsDir, run);
+    reviewBegin(id, 'analyze', async () => {
+      for (const p of targets) {
+        const files = review.captureFiles(productsDir, run, p);
+        try {
+          const raw = await (reviewAnalyzeFn || ((x) => review.claudeAnalyze(x, { bin })))({ product: p, files });
+          p.analysis = review.analysisOf(raw, [...new Set(files.map((x) => x.sort))]);
+        } catch (error) {
+          p.analysis = { error: error.message || '이 제품의 캡처를 읽지 못했어요.' };
+        }
+        p.captures = {};
+        run.progress.done++;
+        run.message = `후기 캡처를 읽고 있어요 (${run.progress.done}/${targets.length}).`;
+        review.saveRun(productsDir, run);
       }
-    }).catch(() => {
-      glowifFailure = { status: 'failed', started_at: started, message: 'Glowif 검색 작업을 끝내지 못했어요. 보관한 후보는 다음 실행에서 이어 쓸 수 있어요.' };
-    }).finally(() => { glowifRun = null; });
-    return { status: 'running', step: 'discover', started_at: started, message: 'Codex 검색을 시작하고 있어요.' };
+      // 작성자 정보가 보일 수 있는 캡처 원본은 분석이 끝나면 지워요
+      fs.rmSync(review.capturesDir(productsDir, id), { recursive: true, force: true });
+      const made = run.products.filter((p) => p.analysis?.direction).length;
+      run.status = made ? 'done' : 'collecting';
+      run.analyzed_at = new Date().toISOString();
+      run.message = made ? `제품 ${made}개의 리뉴얼 제안을 만들었어요.` : '리뉴얼 제안을 만들지 못했어요. 캡처를 확인하고 다시 올려 주세요.';
+      review.saveRun(productsDir, run);
+    });
+    return run;
   }
 
   function requireId(id) {
@@ -308,7 +359,6 @@ function createStudio({
 
   function productSummary(id) {
     const dir = productDir(id);
-    const { concept, ...glowif } = glowifInfo(dir) || {};
     const input = parseInput(fs.readFileSync(path.join(dir, 'input.md'), 'utf8'));
     const cards = readJsonSafe(path.join(dir, 'cards.json'));
     const events = readEventsFrom(logFile(id));
@@ -339,7 +389,6 @@ function createStudio({
       ...(officeAttention ? { office_attention: officeAttention } : {}),
       last_job: lastFinish ? { kind: lastFinish.kind || null, ok: Boolean(lastFinish.ok), error_code: lastFinish.error_code || null, ts: lastFinish.ts } : null,
       instagram: publisher.summary(id),
-      ...(glowif.source ? { glowif } : {}),
     };
   }
 
@@ -371,12 +420,9 @@ function createStudio({
     // AI 디자인 카드를 만드는 중이면 최종 카드(1·마지막)가 아직 바뀌는 중 → 승인·내보내기·피그마는 기다림
     const aiBusy = Boolean((aiRuns.get(id) || {}).running) || Boolean((bgRuns.get(id) || {}).running);
     const dir = productDir(id);
-    const glowif = glowifInfo(dir);
     const office = officePreviewOf(dir);
-    const aiPending = Boolean(glowif && stage === 'copy' && aiCards.appliedNumbers(dir, cards.cards || []).length !== 5);
     return {
       ai_busy: aiBusy,
-      ...(glowif ? { ai_pending: aiPending } : {}),
       running,
       job_state: state,
       // 지금 작업을 누르면 앞에 기다릴 작업 수 (0이면 바로 시작)
@@ -386,13 +432,13 @@ function createStudio({
       can_plan: !running && !cards && check.errors.length === 0,
       can_approve_plan: !running && stage === 'plan' && !approvedCurrentPlan,
       can_revise_plan: !running && stage === 'plan' && !approvedCurrentPlan,
-      can_select_design: !glowif && !running && stage === 'plan' && !approvedCurrentPlan,
+      can_select_design: !running && stage === 'plan' && !approvedCurrentPlan,
       can_copy: !running && stage === 'plan' && Boolean(approvedCurrentPlan),
-      can_approve_final: !running && !aiBusy && !aiPending && !office?.notice && !office?.pending && stage === 'copy',
+      can_approve_final: !running && !aiBusy && !office?.notice && !office?.pending && stage === 'copy',
       can_revise_final: !running && !aiBusy && stage === 'copy',
       can_export: !running && !aiBusy && stage === 'approved',
       can_render: !running && (stage === 'copy' || stage === 'approved'),
-      can_ai_card: !running && (stage === 'copy' || (!glowif && officePreviewOf(dir)?.pdf !== true && stage === 'approved')) && !(aiRuns.get(id) || {}).running,
+      can_ai_card: !running && (stage === 'copy' || (officePreviewOf(dir)?.pdf !== true && stage === 'approved')) && !(aiRuns.get(id) || {}).running,
       can_ai_bg: !running && (stage === 'copy' || stage === 'approved') && !(bgRuns.get(id) || {}).running,
     };
   }
@@ -487,8 +533,7 @@ function createStudio({
   //    beforeStart: 실제로 시작할 때 남길 기록 (수정 요청은 대기를 취소하면 기록하지 않음)
   function startJob(id, kind, revision = null, { beforeStart = null, officePreview = false } = {}) {
     if (jobStateOf(id)) throw new HttpError(409, '이 제품은 이미 작업 중이거나 차례를 기다리고 있어요');
-    const editorial = kind === 'copy' && glowifInfo(productDir(id))?.source === 'editorial-concept';
-    if (!editorial && !claudeStatus().installed) throw new HttpError(503, 'Claude Code(claude)를 찾을 수 없어요. 설치하고 로그인한 뒤 다시 시도하세요');
+    if (!claudeStatus().installed) throw new HttpError(503, 'Claude Code(claude)를 찾을 수 없어요. 설치하고 로그인한 뒤 다시 시도하세요');
     if (isRunning()) {
       const q = { product_id: id, kind, revision, queued_at: new Date().toISOString(), beforeStart, officePreview };
       queue.push(q);
@@ -633,23 +678,6 @@ function createStudio({
     } catch (error) {
       pauseOfficePreview(id, error.message);
       throw error;
-    }
-  }
-
-  function startResearchCards(id) {
-    requireProduct(id);
-    if (!glowifInfo(productDir(id))) return;
-    const { actions, validation } = productDetail(id);
-    if (!actions.can_approve_plan) return;
-    fs.writeFileSync(previewFile(id), JSON.stringify({ pdf: false, notice: null }) + '\n');
-    if (!validation || validation.errors.length || validation.cautions.length) {
-      pauseOfficePreview(id, '후기 근거와 구성안을 확인하지 못해 카드 제작을 멈췄어요.');
-      return;
-    }
-    try {
-      startJob(id, 'copy', null, { officePreview: true, beforeStart: () => appendEvent(id, 'plan_approved', { approved_by: 'automation' }) });
-    } catch (error) {
-      pauseOfficePreview(id, error.message);
     }
   }
 
@@ -1062,16 +1090,31 @@ function createStudio({
     if (method === 'GET' && parts[0] === 'status' && parts.length === 1) {
       return send(res, 200, { ok: true, mode: 'web', claude: claudeStatus(), job: current ? publicJob(current) : null, jobs: jobsOverview(), deploy: deployStatus(), form: loadForm(), revision_types: readJson(path.join(root, 'config', 'revision-types.json')).types.map(({ code, label, example }) => ({ code, label, example })) });
     }
-    if (parts[0] === 'glowif' && parts[1] === 'research' && parts.length === 2) {
-      if (method === 'GET') return send(res, 200, glowifStatus());
-      if (method === 'POST') return send(res, 202, startGlowifResearch({ makeCards: (await readBody(req))?.make_cards === true }));
-    }
-    if (method === 'GET' && parts[0] === 'glowif' && parts[1] === 'research' && parts[2] === 'history' && parts.length === 3) {
-      return send(res, 200, { runs: researchHistory(productsDir) });
+    // 후기 리뉴얼 제안
+    if (parts[0] === 'review') {
+      if (method === 'GET' && parts.length === 1) {
+        return send(res, 200, { ...reviewInfo, busy: reviewBusy, runs: review.listRuns(productsDir).map((r) => review.summaryOf(review.recoverRun(r, reviewActive))) });
+      }
+      if (method === 'POST' && parts[1] === 'runs' && parts.length === 2) {
+        return send(res, 202, startReviewSearch((await readBody(req))?.category));
+      }
+      if (parts[1] === 'runs' && parts[2]) {
+        if (method === 'GET' && parts.length === 3) return send(res, 200, reviewRunOf(parts[2]));
+        if (method === 'POST' && parts[3] === 'captures' && parts.length === 4) {
+          const run = reviewRunOf(parts[2]);
+          if (!['collecting', 'done'].includes(run.status)) throw new HttpError(409, '지금은 캡처를 올릴 수 없어요.');
+          try {
+            return send(res, 200, review.saveCaptures(productsDir, run, (await readBody(req)) || {}));
+          } catch (error) {
+            if (error.status) throw new HttpError(error.status, error.message);
+            throw error;
+          }
+        }
+        if (method === 'POST' && parts[3] === 'analyze' && parts.length === 4) return send(res, 202, startReviewAnalyze(parts[2]));
+      }
     }
     if (method === 'GET' && parts[0] === 'products' && parts.length === 1) {
-      const glowifOnly = url.searchParams.get('source') === 'glowif';
-      const list = listIds().map(productSummary).filter((p) => !glowifOnly || p.glowif).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+      const list = listIds().map(productSummary).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
       return send(res, 200, { products: list });
     }
     // 인스타 연결 계정 (이름·24시간 한도만, 토큰은 보내지 않음)
@@ -1181,7 +1224,7 @@ function createStudio({
           return send(res, 200, { ...detail(), job: job || detail().job });
         }
         if (body.stage === 'final') {
-          if (!a.can_approve_final) throw new HttpError(409, a.ai_pending ? 'Glowif GPT 디자인 카드 5장이 모두 준비되어야 최종 승인할 수 있어요' : '최종 승인할 카드가 없어요');
+          if (!a.can_approve_final) throw new HttpError(409, '최종 승인할 카드가 없어요');
           if (product.office_preview && (!product.validation || product.validation.errors.length || product.validation.cautions.length ||
               !product.card_count || product.png_count !== product.card_count)) {
             throw new HttpError(422, '원문 근거와 모든 카드 이미지를 확인한 뒤에 승인할 수 있어요.');
@@ -1228,7 +1271,7 @@ function createStudio({
         const cards = (readJsonSafe(path.join(productDir(id), 'cards.json')) || {}).cards || [];
         const allowed = aiCards.aiTargets(cards, productDir(id));
         if (n != null && !allowed.includes(n)) throw new HttpError(400, `AI 디자인 카드 대상은 ${allowed.join('·')}번이에요`);
-        startAiCard(id, n, { stale: n == null && Boolean(glowifInfo(productDir(id))) });
+        startAiCard(id, n);
         return send(res, 202, detail());
       }
       // AI 배경 올리기: ChatGPT 채팅에서 만든 이미지를 N번 배경으로 (1080px로 맞추고 다시 출력)
