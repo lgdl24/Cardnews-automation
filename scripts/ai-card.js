@@ -45,10 +45,17 @@ function textLines(copy) {
   return out.join('\n');
 }
 
+// 3~4장(사용 장면)은 얼굴 없는 손·피부 장면만 허용해요. 실제 인물·연예인 닮은꼴·전문가·의료 연출은 금지 (개정 화장품법 13조①4, 초상권)
+const HANDS_SCENE = new Set(['office-3', 'office-4']);
+const HANDS_RULE = 'You may show one cropped close-up of hands or a small skin area (back of the hand, cheek edge) gently applying or holding a neutral texture to suggest the moment of use. Never show a face, eyes or an identifiable person, never imitate a real person or celebrity, and never show doctors, white coats, clinics, needles, skin conditions or before/after comparisons.';
+
 function buildOfficePrompt(kind, copy, withProduct, hasReference) {
+  const hands = HANDS_SCENE.has(kind);
   const source = withProduct
     ? 'The first attachment is the locked original product photo. Preserve its exact position, size, silhouette, material color and label; keep text and effects away from it.'
-    : 'Use abstract materials and typography. Do not draw a bottle, jar, package, person or visual that implies an unverified product attribute.';
+    : hands
+      ? `Use abstract materials and typography. Do not draw a bottle, jar, package or visual that implies an unverified product attribute. ${HANDS_RULE}`
+      : 'Use abstract materials and typography. Do not draw a bottle, jar, package, person or visual that implies an unverified product attribute.';
   const reference = hasReference
     ? 'Use the reference cover only for the palette, typography family, visual contrast and lighting. Ignore its layout, product content and text.'
     : 'Establish a restrained premium skincare editorial identity using the visible package colors when supplied, luminous neutral lighting and one strong accent.';
@@ -56,7 +63,7 @@ function buildOfficePrompt(kind, copy, withProduct, hasReference) {
 ${source}
 ${reference}
 Use the same bold modern Korean sans-serif, clear hierarchy, accent and lighting throughout the series. For this individual slide, use this composition: ${LAYOUT[kind].text}. Use designed negative space and simple depth rather than repeated boxes or a plain text sheet.
-Typeset only these exact approved words. Preserve spelling and do not add claims, people, healthcare imagery, logos or other text:
+Typeset only these exact approved words. Preserve spelling and do not add claims, ${hands ? 'faces, endorsements' : 'people'}, healthcare imagery, logos or other text:
 ${textLines(copy)}
 Use the image tool for the image and reply only with ./out.png.`;
 }
@@ -389,4 +396,4 @@ if (require.main === module) {
     .catch((e) => { console.error(`[오류] ${e.message}`); process.exit(2); });
 }
 
-module.exports = { buildPrompt, buildOfficePrompt, textLines, defaultCodexBin, codexImageEnv, runCodex, productBox, lockScore, generatedPath, LAYOUT, LOCK, PAGE_FNS, run };
+module.exports = { buildPrompt, buildOfficePrompt, HANDS_SCENE, textLines, defaultCodexBin, codexImageEnv, runCodex, productBox, lockScore, generatedPath, LAYOUT, LOCK, PAGE_FNS, run };

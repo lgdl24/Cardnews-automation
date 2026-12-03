@@ -209,7 +209,7 @@ test('글자 수 기준: 기본 무드는 기본 템플릿 기준, 카드 색 �
     assert.equal(design, '기본');
     assert.equal(colorMode, '기본');
     const text = lines.join('\n');
-    assert.match(text, /items: 항목 1~3개 · 항목당 30자 · 줄바꿈하면 한 줄 21자 · 최대 2줄 · 필수/);
+    assert.match(text, /items: 항목 1~4개 · 항목당 42자 · 줄바꿈하면 한 줄 21자 · 최대 2줄 · 필수/);
     assert.doesNotMatch(text, /_designs|※/);
   } finally {
     ws.cleanup();

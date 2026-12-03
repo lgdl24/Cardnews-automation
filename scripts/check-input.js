@@ -90,6 +90,8 @@ function checkInput(productId) {
     }
     if (!img.source) report.error('INPUT_MISSING', where, '출처가 비어 있어요');
     if (imageRule.kinds && !imageRule.kinds.includes(img.kind)) report.warn(where, `용도 "${img.kind}"는 고를 수 없는 값이에요. ${imageRule.kinds.join('·')} 중 하나로 써주세요 (지금은 제품으로 봐요)`);
+    // 인물 사진(3~4장 사용 장면): 초상권·광고 사용 동의가 확인돼야 '가능'. 확인 중이면 카드에 쓰지 않아요(validate가 막음)
+    if (img.kind === '인물') report.warn(where, '인물 사진이에요. 초상권·광고 사용 동의(연예인 포함)를 확인한 사진만 사용 가능 여부를 \'가능\'으로 적고, 출처에 동의 근거를 남겨 주세요. 3~4장 사용 장면에만 써요');
     if (img.usage === '불가') report.error('INPUT_MISSING', where, '사용 불가 이미지예요. 다른 이미지로 바꿔주세요');
     else if (img.usage !== '가능') report.warn(where, `사용 가능 여부: "${img.usage || '미기재'}". 최종 출력 전에 확인이 필요해요`);
   }

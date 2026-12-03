@@ -187,6 +187,16 @@ function validate(productId) {
       report.error('SCHEMA_ERROR', `${where}.image`, `파일명만 쓸 수 있어요: ${card.image}`);
     } else if (card.image && input && !imageFiles.has(card.image)) {
       report.error('SCHEMA_ERROR', `${where}.image`, `입력 양식에 없는 이미지예요: ${card.image}`);
+    } else if (card.image && input) {
+      // 인물 사진(용도 '인물')은 3~4장 사용 장면에만, 사용권이 확인된('가능') 사진만 (초상권·광고 사용 동의)
+      const img = input.images.find((i) => i.file === card.image);
+      if (img?.kind === '인물') {
+        if (![3, 4].includes(card.no) || card.role === 'cover' || card.role === 'closing') {
+          report.error('SCHEMA_ERROR', `${where}.image`, '인물 사진은 3~4장 사용 장면 카드에만 쓸 수 있어요');
+        } else if (img.usage !== '가능') {
+          report.error('SCHEMA_ERROR', `${where}.image`, '인물 사진은 초상권·광고 사용 동의를 확인해 사용 가능 여부가 \'가능\'일 때만 쓸 수 있어요');
+        }
+      }
     }
 
     // 문구

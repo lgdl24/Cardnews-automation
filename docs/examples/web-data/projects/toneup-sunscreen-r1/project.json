@@ -154,8 +154,8 @@
           "field": "subtitle",
           "index": null,
           "chars": 24,
-          "limit": 34,
-          "ratio": 0.706
+          "limit": 44,
+          "ratio": 0.545
         },
         {
           "field": "badge",
@@ -199,8 +199,8 @@
           "field": "caption",
           "index": null,
           "chars": 26,
-          "limit": 40,
-          "ratio": 0.65
+          "limit": 54,
+          "ratio": 0.481
         }
       ],
       "cautions": [],
@@ -243,22 +243,22 @@
           "field": "items",
           "index": 0,
           "chars": 24,
-          "limit": 30,
-          "ratio": 0.8
+          "limit": 42,
+          "ratio": 0.571
         },
         {
           "field": "items",
           "index": 1,
           "chars": 22,
-          "limit": 30,
-          "ratio": 0.733
+          "limit": 42,
+          "ratio": 0.524
         },
         {
           "field": "items",
           "index": 2,
           "chars": 20,
-          "limit": 30,
-          "ratio": 0.667
+          "limit": 42,
+          "ratio": 0.476
         }
       ],
       "cautions": [],
@@ -300,22 +300,22 @@
           "field": "items",
           "index": 0,
           "chars": 21,
-          "limit": 30,
-          "ratio": 0.7
+          "limit": 42,
+          "ratio": 0.5
         },
         {
           "field": "items",
           "index": 1,
           "chars": 18,
-          "limit": 30,
-          "ratio": 0.6
+          "limit": 42,
+          "ratio": 0.429
         },
         {
           "field": "items",
           "index": 2,
           "chars": 26,
-          "limit": 30,
-          "ratio": 0.867
+          "limit": 42,
+          "ratio": 0.619
         }
       ],
       "cautions": [],
@@ -353,8 +353,8 @@
           "field": "subtitle",
           "index": null,
           "chars": 27,
-          "limit": 34,
-          "ratio": 0.794
+          "limit": 44,
+          "ratio": 0.614
         }
       ],
       "cautions": [],
@@ -397,8 +397,8 @@
     "card_count": 5,
     "coverage": 1,
     "evidence_rate": 1,
-    "char_usage": 0.661,
-    "char_usage_max": 0.867,
+    "char_usage": 0.553,
+    "char_usage_max": 0.75,
     "caution": {
       "total": 0,
       "in_source": 0,

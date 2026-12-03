@@ -62,7 +62,7 @@ const schemaCases = [
   ['필수 문구(title) 없음', (d) => { delete d.cards[0].copy.title; }],
   ['템플릿에 없는 copy 필드', (d) => { d.cards[0].copy.subTitle = '오타 필드'; }],
   ['이미지 파일명에 경로', (d) => { d.cards[1].image = '../secret.png'; }],
-  ['설명형 항목 4개', (d) => { d.cards[2].copy.items.push('네 번째'); }],
+  ['설명형 항목 5개', (d) => { d.cards[2].copy.items.push('네 번째', '다섯 번째', '여섯 번째'); }],
   ['근거 ID 형식 오류', (d) => { d.sources[0].id = 'source-1'; }],
 ];
 for (const [name, edit] of schemaCases) {

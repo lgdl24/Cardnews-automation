@@ -54,6 +54,10 @@ function buildCardHtml({ card, cards = [], total, product, tpl, theme, htmlDir, 
     // sceneFile: 카드별 배경(절대 경로, 무드 '브랜드'의 GPT 배경 output/ai-bg/card-NN.png)이 있으면 입력 배경 사진보다 먼저 씀
     scene: extraImages.sceneFile ? escapeHtml(path.relative(htmlDir, extraImages.sceneFile).split(path.sep).join('/'))
       : extraImages.scene ? escapeHtml(path.relative(htmlDir, path.join(imageDir, extraImages.scene)).split(path.sep).join('/')) : '',
+    // 3~4장 인물 전용 배치(templates/person/)의 인물 누끼 (people/, 절대 경로)
+    personStyle: escapeHtml(extraImages.personStyle || ''),
+    personClass: escapeHtml(extraImages.personClass || ''),
+    person: extraImages.person ? escapeHtml(path.relative(htmlDir, extraImages.person).split(path.sep).join('/')) : '',
     textureClass: extraImages.texture ? 'has-texture' : 'no-texture',
     sceneClass: extraImages.sceneFile || extraImages.scene ? 'has-scene' : 'no-scene',
     // 배경에 제품이 이미 합성됨(무드 '브랜드' 제품 잠금 배경) → 템플릿이 제품 사진을 숨김
@@ -182,7 +186,7 @@ async function inspectPage(page) {
     });
     // 글자가 제품 이미지와 겹치는지 (표지형처럼 이미지 옆·아래에 글자가 놓이는 템플릿. 이미지 강조형 틀 안 이미지는 제외)
     const overlaps = [];
-    const img = [...document.querySelectorAll('img')].find((i) => i.offsetParent !== null && !i.closest('.image__frame'));
+    const img = [...document.querySelectorAll('img')].find((i) => i.offsetParent !== null && !i.closest('.image__frame') && !i.hasAttribute('data-person'));
     if (img) {
       const r = img.getBoundingClientRect();
       document.querySelectorAll('[data-fit]').forEach((el) => {
@@ -237,4 +241,5 @@ async function launchBrowser() {
   return chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 }
 
-module.exports = { pad, escapeHtml, toHtmlText, buildThemeCss, buildCardHtml, buildIndexHtml, inspectPage, waitForFit, launchBrowser };
+module.exports = {
+  pad, escapeHtml, toHtmlText, buildThemeCss, buildCardHtml, buildIndexHtml, inspectPage, waitForFit, launchBrowser };
