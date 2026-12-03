@@ -8,6 +8,7 @@ const { appliedNumbers, readReport } = require('./ai-cards');
 const { bgFiles } = require('./brand');
 const { findCautions } = require('./metrics');
 const { parseInput } = require('./common');
+const { listPeople } = require('./people');
 const { FILE, readCaption, inspectText } = require('./ig-caption-draft');
 const CAPTION_CFG = require('../../config/instagram.json').caption;
 
@@ -30,7 +31,7 @@ function latestRender(outDir) {
     const at = Date.parse(r.rendered_at || '') || fs.statSync(path.join(outDir, f)).mtimeMs;
     for (const x of r.results || []) {
       const prev = latest.get(x.no);
-      if (!prev || at >= prev.at) latest.set(x.no, { at, issues: x.issues || [] });
+      if (!prev || at >= prev.at) latest.set(x.no, { at, issues: x.issues || [], person: x.person || null });
     }
   }
   return latest;
@@ -121,6 +122,15 @@ function publishCheck({ productDir, data, validation, caution, sourceText = '' }
   try { images = parseInput(fs.readFileSync(path.join(productDir, 'input.md'), 'utf8')).images || []; } catch { images = []; }
   const people = cards.filter((c) => c.image && images.find((i) => i.file === c.image)?.kind === '인물').map((c) => c.no);
   if (people.length) add('person', '인물 사진 사용권', 'warn', `인물 사진 카드 ${people.join('·')}번: 초상권·광고 사용 동의(연예인 포함) 근거와 사용 기간·매체를 확인하고, 추천·보증처럼 읽히는 문구가 없는지 확인`);
+
+  // 6-2) 3~4장 인물 사진 묶음(people/, 출력 보고서의 person): people.json의 사용 가능 여부가 '가능'이 아니면 게시를 막음
+  const placed = cards.map((c) => ({ no: c.no, file: render.get(c.no)?.person?.file })).filter((p) => p.file);
+  if (placed.length) {
+    const meta = new Map(listPeople().map((p) => [p.file, p]));
+    const unsure = placed.filter((p) => meta.get(p.file)?.usage !== '가능');
+    if (unsure.length) add('person_pool', '3~4장 인물 사진 사용권', 'fail', `${unsure.map((p) => `${p.no}번 ${p.file}`).join(', ')}: 초상권·광고 사용 동의가 확인되지 않았어요. people/people.json에 동의 근거(출처)를 적고 '가능'으로 바꾸거나, 사진을 빼고 다시 출력해 주세요`);
+    else add('person_pool', '3~4장 인물 사진 사용권', 'warn', `${placed.map((p) => `${p.no}번`).join('·')} 인물 사진: 동의 근거·사용 기간·매체를 한 번 더 확인하고, 추천·보증처럼 읽히는 문구가 없는지 확인`);
+  }
 
   // 7) 게시 캡션 (B1에서 만듦)
   if (draft?.errors.length) add('caption', '게시 캡션', 'fail', draft.errors.join(' · '));

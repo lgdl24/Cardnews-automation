@@ -66,7 +66,13 @@ function buildCardHtml({ card, cards = [], total, product, tpl, theme, htmlDir, 
     if (field !== 'items') values[field] = toHtmlText(copy[field] || '');
   }
 
-  const body = template.replace(/\{\{(\w+)\}\}/g, (_, key) => (key in values ? values[key] : ''));
+  let body = template.replace(/\{\{(\w+)\}\}/g, (_, key) => (key in values ? values[key] : ''));
+  // 3~4장 인물 사진(people/): 카드 맨 끝(.card 안)에 얹음. 글자·제품 사진과 겹치면 출력 때 줄이거나 뺌(fitPerson)
+  if (extraImages.person) {
+    const src = escapeHtml(path.relative(htmlDir, extraImages.person).split(path.sep).join('/'));
+    const at = Math.max(...['</div>', '</article>', '</section>'].map((t) => body.lastIndexOf(t)));
+    if (at >= 0) body = `${body.slice(0, at)}  <img class="card-person" data-person src="${src}" alt="">\n${body.slice(at)}`;
+  }
   // 줄마다 크기 맞추기 (data-fit-lines="최대px,최소px", 큰 타이포 묶음 #74): 직접 줄바꿈한 줄을 하나씩 칸 폭에 맞춰 키우거나 줄임.
   // 줄에 쓸 굵기의 글꼴을 먼저 읽은 뒤 잼(늦게 읽히면 다른 글꼴 폭으로 재게 됨). 끝나면 body[data-fit-done] → 출력·점검은 이걸 기다림(waitForFit)
   // 최소 크기로도 넘치면 출력 점검이 OVERFLOW로 잡음
@@ -154,6 +160,58 @@ async function waitForFit(page) {
   await page.waitForFunction(() => !document.querySelector('[data-fit-lines]') || document.body.getAttribute('data-fit-done') === '1', null, { timeout: 10000 });
 }
 
+// 인물 사진이 글자·다른 사진과 겹치지 않게: 크기를 단계별로 줄이고, 그래도 겹치면 뺌.
+// 오른쪽 아래(큰→작은) 다음 왼쪽 아래(중간→작은) 순서로 시도. 반환: { size: 'l'|'m'|'s'|null, side } (null이면 이 카드에서는 인물 사진을 쓰지 않음)
+async function fitPerson(page) {
+  return page.evaluate(async () => {
+    const person = document.querySelector('[data-person]');
+    if (!person) return { size: null, placed: false };
+    if (!person.complete) await new Promise((ok) => { person.onload = ok; person.onerror = ok; });
+    if (!person.naturalWidth || person.offsetParent === null) { person.remove(); return { size: null, placed: false }; }
+    const card = document.querySelector('.card');
+    const others = () => {
+      const rects = [];
+      card.querySelectorAll('*').forEach((el) => {
+        if (el === person || el.offsetParent === null) return;
+        if (el.tagName === 'IMG' || el.tagName === 'svg') { rects.push(el.getBoundingClientRect()); return; }
+        for (const n of el.childNodes) {
+          if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+          const rg = document.createRange();
+          rg.selectNodeContents(n);
+          rects.push(...rg.getClientRects());
+        }
+      });
+      return rects;
+    };
+    // 실제 사람 모양(투명하지 않은 부분)만 비교: 사진을 작은 캔버스로 읽어 열마다 위쪽 경계를 구함
+    const cv = document.createElement('canvas');
+    const W = 60; const H = Math.max(1, Math.round(W * person.naturalHeight / person.naturalWidth));
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(person, 0, 0, W, H);
+    let alpha;
+    try { alpha = ctx.getImageData(0, 0, W, H).data; } catch { alpha = null; }
+    const hits = (r) => {
+      const p = person.getBoundingClientRect();
+      if (!alpha) return r.right > p.left && r.left < p.right && r.bottom > p.top && r.top < p.bottom;
+      const x0 = Math.max(0, Math.floor((r.left - p.left) / p.width * W));
+      const x1 = Math.min(W - 1, Math.ceil((r.right - p.left) / p.width * W));
+      const y0 = Math.max(0, Math.floor((r.top - p.top) / p.height * H));
+      const y1 = Math.min(H - 1, Math.ceil((r.bottom - p.top) / p.height * H));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (alpha[(y * W + x) * 4 + 3] > 24) return true;
+      return false;
+    };
+    for (const [side, size] of [['right', 'l'], ['right', 'm'], ['right', 's'], ['left', 'm'], ['left', 's'], ['left', 'xs']]) {
+      person.setAttribute('data-side', side);
+      person.setAttribute('data-size', size);
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      if (!others().some(hits)) return { size, side, placed: true };
+    }
+    person.remove();
+    return { size: null, placed: false };
+  });
+}
+
 async function inspectPage(page) {
   return page.evaluate(() => {
     const issues = [];
@@ -182,7 +240,7 @@ async function inspectPage(page) {
     });
     // 글자가 제품 이미지와 겹치는지 (표지형처럼 이미지 옆·아래에 글자가 놓이는 템플릿. 이미지 강조형 틀 안 이미지는 제외)
     const overlaps = [];
-    const img = [...document.querySelectorAll('img')].find((i) => i.offsetParent !== null && !i.closest('.image__frame'));
+    const img = [...document.querySelectorAll('img')].find((i) => i.offsetParent !== null && !i.closest('.image__frame') && !i.hasAttribute('data-person'));
     if (img) {
       const r = img.getBoundingClientRect();
       document.querySelectorAll('[data-fit]').forEach((el) => {
@@ -237,4 +295,5 @@ async function launchBrowser() {
   return chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 }
 
-module.exports = { pad, escapeHtml, toHtmlText, buildThemeCss, buildCardHtml, buildIndexHtml, inspectPage, waitForFit, launchBrowser };
+module.exports = {
+  fitPerson, pad, escapeHtml, toHtmlText, buildThemeCss, buildCardHtml, buildIndexHtml, inspectPage, waitForFit, launchBrowser };

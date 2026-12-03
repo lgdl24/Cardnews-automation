@@ -10,7 +10,8 @@ const { pathToFileURL } = require('url');
 const { paths, readJson, loadConfig, loadInput, createReport, printReport, requireProductId, designRecord } = require('./lib/common');
 const { validate } = require('./validate');
 const { appendEvent, resultFields, shouldLog } = require('./lib/events');
-const { pad, buildCardHtml, buildIndexHtml, inspectPage, waitForFit, launchBrowser } = require('./lib/card-html');
+const { pad, buildCardHtml, buildIndexHtml, inspectPage, waitForFit, launchBrowser, fitPerson } = require('./lib/card-html');
+const { PERSON_CARDS, listPeople, pickPeople, withColors } = require('./lib/people');
 const { decideColors, colorModeOf, pickProductImage, readPixels } = require('./lib/color-mood');
 const { applyAiCards } = require('./lib/ai-cards');
 const { stampProduct } = require('./lib/ai-disclosure');
@@ -217,12 +218,27 @@ async function main() {
     if (missing.length) console.log(`AI 배경 없음: ${missing.join('·')}번 (브랜드 색 그라데이션으로 출력. npm run ai-bg -- ${id})`);
   }
 
+  // 3~4장 인물 사진 (people/ 폴더, 저장소 밖). 카드 색과 어울리는 사진을 제품마다 고정으로 골라요
+  const personTargets = targets.filter((c) => PERSON_CARDS.includes(c.no) && c.template !== 'cover');
+  let personPicks = new Map();
+  const people = personTargets.length ? listPeople() : [];
+  if (people.length) {
+    const colorPage = await (await startBrowser()).newPage();
+    try {
+      const pool = await withColors(colorPage, people);
+      personPicks = pickPeople({ pool, color: cardTheme.color, productId: id, cardNos: personTargets.map((c) => c.no) });
+    } finally { await colorPage.close(); }
+    const unsure = [...new Set(personPicks.values())].filter((f) => people.find((p) => p.file === f)?.usage !== '가능');
+    console.log(`인물 사진: ${[...personPicks].map(([no, f]) => `${no}번 ${f}`).join(' · ')}${unsure.length ? ' (사용권 확인 중 — 게시 점검에서 막혀요)' : ''}`);
+  }
+  const personOf = (no) => (personPicks.has(no) ? people.find((p) => p.file === personPicks.get(no)).abs : null);
+
   // HTML 생성
   for (const card of targets) {
     const html = buildCardHtml({
       card, cards: data.cards, total: data.cards.length, product, tpl: tplOf(card), theme: cardTheme, htmlDir, imageDir, imageCrop: imageCrops.get(card.image),
       imageFile: card.image ? fileOf(card.image) : null,
-      extraImages: bgs.has(card.no) ? { ...extraImages, sceneFile: bgs.get(card.no).file, bakedProduct: bgs.get(card.no).baked } : extraImages,
+      extraImages: { ...(bgs.has(card.no) ? { ...extraImages, sceneFile: bgs.get(card.no).file, bakedProduct: bgs.get(card.no).baked } : extraImages), person: personOf(card.no) },
     });
     fs.writeFileSync(path.join(htmlDir, `card-${pad(card.no)}.html`), html);
   }
@@ -244,6 +260,8 @@ async function main() {
       await page.goto(pathToFileURL(htmlFile).href, { waitUntil: 'load' });
       await page.evaluate(() => document.fonts.ready);
       await waitForFit(page);
+      const person = personPicks.has(card.no) ? await fitPerson(page) : { placed: false, size: null };
+      if (personPicks.has(card.no) && !person.placed) console.log(`${card.no}번 카드: 인물 사진이 글자와 겹쳐 뺐어요`);
       const { issues, overlaps, textOverlaps, fontOk } = await inspectPage(page);
       const pngFile = path.join(pngDir, `card-${pad(card.no)}.png`);
       await page.screenshot({ path: pngFile, clip: { x: 0, y: 0, ...theme.size } });
@@ -255,7 +273,7 @@ async function main() {
       for (const it of issues) {
         report.error(it.code, `${where} ${it.target}`, it.code === 'OVERFLOW' ? `글자가 영역을 넘쳐요: "${it.text}…"` : `이미지를 불러오지 못했어요: ${it.text}`);
       }
-      results.push({ no: card.no, png: path.relative(paths.root, pngFile), issues, overlaps, textOverlaps, fontOk });
+      results.push({ no: card.no, png: path.relative(paths.root, pngFile), issues, overlaps, textOverlaps, fontOk, ...(person.placed ? { person: { file: personPicks.get(card.no), size: person.size, side: person.side } } : {}) });
     }
   } finally {
     await browser.close();

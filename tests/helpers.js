@@ -8,6 +8,8 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const SAMPLE_ID = 'toneup-sunscreen';
 const SKIP = new Set(['output', 'log.jsonl', '.job.json']);
+// 각자 컴퓨터의 인물 사진 묶음(people/)이 시험 결과에 섞이지 않게 꺼요 (인물 사진 시험은 people.test.js)
+process.env.CARDNEWS_PEOPLE_DIR ??= path.join(os.tmpdir(), 'cardnews-no-people');
 
 // 예시 제품을 임시 products 폴더에 복사. 반환된 ws로 파일을 읽고 고친다.
 function makeWorkspace({ from = SAMPLE_ID, id = from } = {}) {
