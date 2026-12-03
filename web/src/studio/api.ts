@@ -129,29 +129,70 @@ export interface ProductSummary {
   last_job?: { kind: JobKind | null; ok: boolean; error_code: string | null; ts: string } | null;
   /** 인스타 게시 요약 (게시 기록이 있을 때) */
   instagram?: { state: IgState | null; published: boolean; permalink: string | null; scheduled_at: string | null; schedule_state: string | null } | null;
-  glowif?: { source: 'aihub-71603' | 'web-search' | 'editorial-concept'; topic: string; label: string; reviews: number; products: number; from: string | null; to: string | null; evidence?: { url: string; date: string }[]; run_id?: string };
 }
-export interface GlowifResearchStatus {
-  status: 'idle' | 'running' | 'skipped' | 'created' | 'failed';
-  step?: 'discover' | 'read' | 'draft';
-  started_at?: string;
-  finished_at?: string | null;
+/** 후기 리뉴얼 제안 (/api/studio/review): TOP10 → 정렬별 후기 캡처 → 제품별 장점·불편 → 리뉴얼 제안 */
+export type ReviewSort = 'latest' | 'best' | 'low';
+export interface ReviewCategory { id: string; label: string }
+export interface AspectCount { aspect: string; count: number; keywords: string[]; review_ids?: string[] }
+export interface ReviewAnalysis {
+  counts?: Record<ReviewSort, number>;
+  analysis_version?: string;
+  reviews?: { id?: string; sort: ReviewSort; capture?: string | null; position?: number | null; basis?: 'experience' | 'general' | 'unclear'; truncated?: boolean; duplicate_of?: string | null; included?: boolean; rating: number | null; note: string; points: { polarity: 'pain' | 'strength'; aspect: string; keyword: string }[] }[];
+  included?: number;
+  excluded?: number;
+  keep_refs?: string[];
+  fix_refs?: string[];
+  verify?: string[];
+  strengths?: AspectCount[];
+  pains?: AspectCount[];
+  keep?: string;
+  fix?: string;
+  /** 없으면 제안을 못 만든 것 (message·error에 이유) */
+  direction?: string | null;
+  /** false면 모델 문장 대신 집계로 만든 기본 제안 */
+  written?: boolean;
   message?: string;
-  products?: number;
-  reviews?: number;
-  pending?: number;
-  ready?: number;
-  draft_id?: string | null;
-  source?: 'web-search' | 'editorial-concept';
+  error?: string;
+  warnings?: string[];
 }
-export interface GlowifResearchRun extends GlowifResearchStatus {
+export interface ReviewProduct {
+  index: number;
+  rank: number;
+  brand: string;
+  name: string;
+  url: string;
+  /** 올린 캡처 장수 (분석 뒤에는 원본을 지워서 비어요) */
+  captures: Partial<Record<ReviewSort, number>>;
+  analysis: ReviewAnalysis | null;
+  analysis_updated_at?: string;
+  last_error?: { code: string; message: string; retry_hint: string | null };
+}
+export type ReviewRunStatus = 'searching' | 'collecting' | 'analyzing' | 'done' | 'failed';
+export interface ReviewRunSummary {
   run_id: string;
-  started_at: string;
-  selection?: string;
-  search_interrupted?: boolean;
-  queries: string[];
-  checked_products: { brand: string; name: string; url: string }[];
-  findings: { product: string; url: string; date: string; note: string; issue: string; context: string }[];
+  category: string;
+  category_label: string;
+  created_at: string;
+  status: ReviewRunStatus;
+  message: string;
+  products: number;
+  captured: number;
+  proposals: number;
+}
+export interface ReviewRun extends Omit<ReviewRunSummary, 'products' | 'captured' | 'proposals'> {
+  products: ReviewProduct[];
+  progress?: { done: number; total: number };
+  analyzed_at: string | null;
+  error_code?: string;
+  retry_hint?: string | null;
+}
+export interface ReviewInfo {
+  categories: ReviewCategory[];
+  sorts: { id: ReviewSort; label: string }[];
+  per_sort: number;
+  files_per_slot: number;
+  busy: 'search' | 'analyze' | null;
+  runs: ReviewRunSummary[];
 }
 export interface StudioCard {
   no: number;
@@ -176,7 +217,6 @@ export interface Actions {
   can_ai_card?: boolean;
   can_ai_bg?: boolean;
   ai_busy?: boolean;
-  ai_pending?: boolean;
   can_plan: boolean;
   can_approve_plan: boolean;
   can_revise_plan: boolean;

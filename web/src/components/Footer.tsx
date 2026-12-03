@@ -16,7 +16,7 @@ export function Footer() {
             <span>제작 기준 {index.data.skill_version}</span>
           </>
         ) : (
-          <span>카드뉴스 제작 자동화 · 결과 보기</span>
+          <span>스킨케어 제품군 카드뉴스 제작 자동화 · 결과 보기</span>
         )}
         {status?.deploy && <DeployInfo deploy={status.deploy} />}
       </div>

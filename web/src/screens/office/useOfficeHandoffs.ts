@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import type { GlowifResearchStatus, ProductSummary } from '../../studio/api';
+import type { ProductSummary } from '../../studio/api';
 import { HANDOFF_MS, type OfficeHandoff } from './office-model';
 
 export const officeWorking = (product: ProductSummary) => product.running || product.queued || product.ai_busy;
 
-export function useOfficeHandoffs(pdfId: string | null, products: ProductSummary[], search: GlowifResearchStatus | null | undefined, animate: boolean) {
+export function useOfficeHandoffs(pdfId: string | null, products: ProductSummary[], animate: boolean) {
   const [queue, setQueue] = useState<OfficeHandoff[]>([]);
   const pdf = useRef<{ id: string; step: number } | null>(null);
-  const research = useRef<{ startedAt?: string } | null>(null);
-  const lastResearchHandoff = useRef<string>(null);
   const current = queue[0];
 
   useEffect(() => {
@@ -27,20 +25,8 @@ export function useOfficeHandoffs(pdfId: string | null, products: ProductSummary
       }
     }
 
-    if (search?.status === 'running') research.current = { startedAt: search.started_at };
-    if (search?.status === 'failed' || search?.status === 'skipped') research.current = null;
-    if (research.current && search?.status === 'created' && search.draft_id && search.draft_id !== lastResearchHandoff.current &&
-      (!research.current.startedAt || !search.started_at || search.started_at >= research.current.startedAt)) {
-      const draft = products.find(({ id }) => id === search.draft_id);
-      if (draft?.office_preview?.pdf === false && !draft.office_preview.notice &&
-        (officeWorking(draft) || draft.stage === 'copy' || draft.stage === 'approved')) {
-        arrivals.push({ id: `${draft.id}:research`, from: 'research', to: 'production', item: '검토한 제품 기획안' });
-        lastResearchHandoff.current = draft.id;
-        research.current = null;
-      }
-    }
     if (arrivals.length) setQueue((previous) => [...previous, ...arrivals]);
-  }, [pdfId, products, search]);
+  }, [pdfId, products]);
 
   useEffect(() => {
     if (!current) return;

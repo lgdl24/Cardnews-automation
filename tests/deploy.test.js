@@ -12,6 +12,15 @@ const { createStudio } = require('../scripts/lib/studio-api');
 const BUSY = path.join(ROOT, 'ops', 'kt', 'deploy', 'busy-check.py');
 const DEPLOY = path.join(ROOT, 'ops', 'kt', 'deploy', 'cardnews-deploy.sh');
 const NOW = '2026-11-24T06:00:00Z';
+// Windows 스토어의 python3 바로가기를 피하고 실제 Python 3을 찾아요.
+const pythonChoices = [process.env.CARDNEWS_TEST_PYTHON, ...(process.platform === 'win32' ? ['python', 'python3'] : ['python3'])].filter(Boolean);
+const PYTHON = pythonChoices.find((bin) => {
+  const r = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 5000 });
+  return r.status === 0 && /^Python 3\./.test(r.stdout);
+}) || pythonChoices[0];
+const pythonEnv = { ...process.env, PYTHONUTF8: '1' };
+const gitBash = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe');
+const BASH = process.env.CARDNEWS_TEST_BASH || (process.platform === 'win32' && fs.existsSync(gitBash) ? gitBash : 'bash');
 
 function workspace() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cardnews-deploy-'));
@@ -24,7 +33,7 @@ function workspace() {
     return f;
   };
   const check = (extra = []) => {
-    const r = spawnSync('python3', [BUSY, '--products', products, '--now', NOW, ...extra], { encoding: 'utf8' });
+    const r = spawnSync(PYTHON, [BUSY, '--products', products, '--now', NOW, ...extra], { encoding: 'utf8', env: pythonEnv });
     return { busy: r.status === 1, ok: r.status === 0, lines: r.stdout.trim().split('\n').filter(Boolean), stderr: r.stderr };
   };
   return { dir, products, write, check };
@@ -52,10 +61,10 @@ test('바쁨 확인: 제작 작업 진행·대기, 터미널 작업이 있으면
   assert.ok(w.check(['--studio-status', broken]).busy, '상태를 못 읽으면 안전하게 미룸');
 });
 
-test('바쁨 확인: Glowif 초안을 만드는 중(잠금 폴더)이면 미뤄요 (#129)', () => {
+test('바쁨 확인: 후기 리뉴얼 제안 작업 중(잠금 폴더)이면 미뤄요', () => {
   const w = workspace();
-  fs.mkdirSync(path.join(w.products, '.glowif-light-layer-gel.lock')); // scripts/glowif.js의 `.${제품ID}.lock`
-  assert.deepEqual(w.check().lines, ['glowif-light-layer-gel: Glowif 초안 만드는 중']);
+  fs.mkdirSync(path.join(w.products, '.review-renewal.lock')); // scripts/lib/review-renewal.js의 lockDir
+  assert.deepEqual(w.check().lines, ['후기 리뉴얼 제안 작업 중']);
 });
 
 test('바쁨 확인: 인스타 게시 진행·예약 실행 중·30분 안 예약이면 미루고, 먼 예약은 괜찮아요', () => {
@@ -85,7 +94,7 @@ test('바쁨 확인의 게시 진행 단계는 게시 관리자(ig-publisher.js)
 });
 
 test('배포 스크립트·CI: 문법이 맞고, 검사 이름이 같고, CI는 읽기 권한만 써요', () => {
-  const r = spawnSync('bash', ['-n', DEPLOY], { encoding: 'utf8' });
+  const r = spawnSync(BASH, ['-n', DEPLOY], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const sh = fs.readFileSync(DEPLOY, 'utf8');
   const ci = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
@@ -102,7 +111,7 @@ const NOTIFY = path.join(ROOT, 'ops', 'kt', 'deploy', 'notify.py');
 const { execFile } = require('child_process');
 function runNotify(args) {
   return new Promise((resolve) => {
-    execFile('python3', [NOTIFY, ...args], { encoding: 'utf8' }, (err, stdout) => resolve({ code: err ? err.code : 0, out: stdout.trim() }));
+    execFile(PYTHON, [NOTIFY, ...args], { encoding: 'utf8', env: pythonEnv }, (err, stdout) => resolve({ code: err ? err.code : 0, out: stdout.trim() }));
   });
 }
 async function fakeMailApi(reply) {

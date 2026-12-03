@@ -32,7 +32,6 @@ export function OfficeResultPublishing({ product, update, manage }: {
     <h4>인스타 게시 전 카드 확인</h4>
     <p>카드 이미지 속 문구와 원문 근거를 확인하고 최종 승인하면, 계정 확인과 게시 전 점검이 열려요.</p>
     {stopped && <p className="notice notice-warn" role="status">{stopped}</p>}
-    {!stopped && product.actions.ai_pending && <p className="office-muted">GPT 디자인 5장이 준비되면 승인할 수 있어요.</p>}
     {issues.length > 0 && <ul className="office-review-issues">{issues.map((issue, index) => (
       <li key={index}>{issue.where} · {issue.message}</li>
     ))}</ul>}

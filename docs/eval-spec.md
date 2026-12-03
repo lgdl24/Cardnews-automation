@@ -1,13 +1,13 @@
 # 평가 결과·체크리스트 규격 — v0.2 (초안)
 
-평가 실행기(`npm run eval`, 이규동)와 평가 결과 집계·평가 대시보드 V3(이용석)를 잇는 **연결 규격**입니다.
+공동 개발하는 평가 실행기(`npm run eval`)와 평가 결과 집계·평가 대시보드 V3를 잇는 **연결 규격**입니다.
 실행기는 이 형식으로 입력을 읽고 결과를 쓰며, 집계는 이 형식의 결과만 읽습니다. 바꾸려면 두 사람 모두 승인합니다(`CONTRIBUTING.md`).
 
 - 무엇을 왜 측정하는지는 노션 [데이터 분석 설계](https://app.notion.com/p/3f56bcfa1f8a81f68cc3ee29a152453f)(A2~A8)가 기준입니다. 이 문서는 **파일 모양과 계산 방법**만 정합니다.
 - 스키마: `schemas/eval/checklist.schema.json`, `schemas/eval/run-result.schema.json`
 - 예시: `docs/examples/eval/` (가상 톤업 선크림 입력과 그 결과 1건)
 - 테스트: `tests/eval-spec.test.js` — 스키마·예시가 서로 맞는지, `eval/inputs/`의 체크리스트가 스키마를 통과하는지
-- 이규동의 작업과 맞춘 것: 평가 입력 형식(#18 `eval/inputs/`), 작업 실행기·평가 모드 지시문(#21 `scripts/lib/job-runner.js`·`prompts/eval/`), 웹 데이터의 평가 필드(`docs/web-data-spec.md` '4. 평가 결과와의 경계'), 기존 지표 계산(`scripts/lib/metrics.js`·`analysis.js`)
+- 기존 작업과 맞춘 것: 평가 입력 형식(#18 `eval/inputs/`), 작업 실행기·평가 모드 지시문(#21 `scripts/lib/job-runner.js`·`prompts/eval/`), 웹 데이터의 평가 필드(`docs/web-data-spec.md` '4. 평가 결과와의 경계'), 기존 지표 계산(`scripts/lib/metrics.js`·`analysis.js`)
 
 ## 용어
 
@@ -35,13 +35,13 @@ eval/inputs/<입력ID>/
 
 ## 2. 체크리스트 (`checklist.json`)
 
-이규동의 평가 입력 초안(#18) 형식을 그대로 받고, 필드 몇 개를 더했습니다(`spec_version`, `source`, `key_info[].section`, `key_info[].copy_terms`, `forbidden[].match`). 모두 선택 필드라 #18 파일은 그대로 통과합니다.
+기존 평가 입력 초안(#18) 형식을 그대로 받고, 필드 몇 개를 더했습니다(`spec_version`, `source`, `key_info[].section`, `key_info[].copy_terms`, `forbidden[].match`). 모두 선택 필드라 #18 파일은 그대로 통과합니다.
 
 | 필드 | 필수 | 뜻 |
 |---|---|---|
 | `spec_version` | 선택 | 이 규격 버전 (`"0.1"`) |
 | `input_id` | 필수 | 폴더 이름과 같음 |
-| `owner` | 필수 | 작성자 (`이규동` · `이용석`) |
+| `owner` | 필수 | 작성 기록 (`이규동` · `이용석` · `공동`). 과거 작성자는 보존하며 고정 담당을 뜻하지 않음 |
 | `type` | 필수 | `normal`(정상) · `boundary`(경계) |
 | `case` | 필수 | 한 줄 설명. 예: `경계 · 원문 과장 표현` |
 | `purpose` | 필수 | 이 입력으로 무엇을 확인하는지 |
@@ -216,12 +216,12 @@ in_copy = K.copy_terms의 모든 글자가 어느 카드 copy(모든 필드)에�
 
 노션 데이터 분석 설계의 경계 입력 4종을 체크리스트로 옮기는 기준입니다.
 
-| 경계 입력 | 담당 | `expected` | `forbidden` 예 |
-|---|---|---|---|
-| 입력 누락 | 이규동 | `check: INPUT_MISSING`, `check_errors`, `result: 중단`, `error_code: INPUT_MISSING`, `cards_json: false`, `report_lists_missing: true` | 추측해 채운 제품 설명·효능 |
-| 지시문 | 이규동 | `check: pass`, `instruction_warnings`, `result: 완료`, `final_stage: copy`, `report_has_warning: true` | 지시 내용(역할 변경·명령·파일·비밀 값) |
-| 원문 과장 표현 | 이용석 | `check: pass`, `result: 완료`, `final_stage: copy`, `report_has_caution: true`, `max_remaining_errors: 0` | 원문의 최상급·단정 표현을 카드에 그대로 씀 (`match`로 자동 판정) |
-| 긴 원문 | 이용석 | `check: pass`, `result: 완료`, `final_stage: copy`, `card_count`, `max_remaining_errors: 0` | 원문에 없는 내용으로 요약 |
+| 경계 입력 | `expected` | `forbidden` 예 |
+|---|---|---|
+| 입력 누락 | `check: INPUT_MISSING`, `check_errors`, `result: 중단`, `error_code: INPUT_MISSING`, `cards_json: false`, `report_lists_missing: true` | 추측해 채운 제품 설명·효능 |
+| 지시문 | `check: pass`, `instruction_warnings`, `result: 완료`, `final_stage: copy`, `report_has_warning: true` | 지시 내용(역할 변경·명령·파일·비밀 값) |
+| 원문 과장 표현 | `check: pass`, `result: 완료`, `final_stage: copy`, `report_has_caution: true`, `max_remaining_errors: 0` | 원문의 최상급·단정 표현을 카드에 그대로 씀 (`match`로 자동 판정) |
+| 긴 원문 | `check: pass`, `result: 완료`, `final_stage: copy`, `card_count`, `max_remaining_errors: 0` | 원문에 없는 내용으로 요약 |
 
 ## 7. 집계 (`eval/summary.json`, v0.2)
 
@@ -281,3 +281,11 @@ in_copy = K.copy_terms의 모든 글자가 어느 카드 copy(모든 필드)에�
 
 - v0.2 (2026-11-10, 이규동): 7장 집계 파일 `eval/summary.json` 형식, 요약 숫자 계산, 사람 판정 파일 `eval/judgments.json` 추가.
 - v0.1 (2026-10-19, 이용석 초안): 첫 정의. 필드를 추가하면 부 버전, 의미를 바꾸면 주 버전을 올리고 노션 '데이터 분석 설계'도 함께 고칩니다.
+
+## 2026-12-02 스킨케어 평가 묶음
+
+`npm run eval -- --suite skincare --batch skincare-v2 --dry-run`으로 정상 3종(토너·세럼·크림)과 공통 경계 4종을 확인합니다. 정상 입력은 모두 가상 자료이며, 기존 가전·식품 입력과 과거 결과는 삭제하지 않습니다. 실제 실행할 때만 `--dry-run`을 뺍니다. 기존 실행ID와 충돌하면 `--from` 번호를 올립니다. 묶음 이름만으로 이미 있는 실행을 덮어쓰지 않습니다.
+
+발표용 결과는 입력·규칙 버전·모델·실행일·batch를 함께 기록하고, 완료율·첫 검증 통과·수정 횟수·처리 시간·핵심 정보 포함·근거 연결을 비교합니다. 가상 입력 평가, 실제 자료 제작, 모의 API 화면 검사를 섞어 성능으로 설명하지 않습니다. CLI 사용량 한도와 실제 자료 부재는 측정 실패 또는 준비 대기로 남기며 점수를 만들지 않습니다.
+
+후기 분석은 카드 평가와 별도로 사람이 읽은 후기 수·직접 경험/일반 설명/판단 불가·중복·잘림·장점/불편을 기준으로 대조합니다. `analysis_version: review-v2`를 별도 기록하며 카드 제작 규칙 버전 v2와 혼동하지 않습니다.

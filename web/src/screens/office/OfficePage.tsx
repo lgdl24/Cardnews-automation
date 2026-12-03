@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../../components/Icon';
-import { studioFetch, usePolling, useStudioStatus, type ProductDetail, type ProductSummary, type GlowifResearchStatus } from '../../studio/api';
+import { studioFetch, usePolling, useStudioStatus, type ProductDetail, type ProductSummary, type ReviewInfo, type ReviewRun } from '../../studio/api';
 import { OfficeWorkDialog, type OfficeTask } from './OfficeWorkDialog';
 import { OfficeResultsDialog, isOfficeResult } from './OfficeResultsDialog';
 import { hasOfficePdfFacts, readOfficePdf, reviewSavedPdf, submitOfficePdf, type OfficePdfDraft } from './office-pdf';
@@ -50,18 +50,15 @@ export function OfficePage() {
     () => connected ? studioFetch<{ products: ProductSummary[] }>('/products') : Promise.resolve(null),
     [connected], (value) => !connected ? null : value?.products.some(working) ? 1800 : 6500,
   );
-  const search = usePolling<GlowifResearchStatus | null>(
-    () => connected ? studioFetch<GlowifResearchStatus>('/glowif/research') : Promise.resolve(null),
-    [connected], (value) => value?.status === 'running' ? 2000 : value ? 12000 : null,
+  // 후기 리뉴얼 제안: TOP10 검색·캡처 분석 상태 (캡처는 작업실 /review에서 올려요)
+  const review = usePolling<ReviewInfo | null>(
+    () => connected ? studioFetch<ReviewInfo>('/review') : Promise.resolve(null),
+    [connected], (value) => value?.busy ? 2000 : value ? 12000 : null,
   );
-  const draftId = search.data?.draft_id;
-  const refreshProducts = list.refresh;
-  useEffect(() => {
-    if (draftId) refreshProducts();
-  }, [draftId, refreshProducts]);
+  const latestRun = review.data?.runs[0];
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const products = list.data?.products ?? noProducts;
-  const handoff = useOfficeHandoffs(latest, products, search.data, !flat && !reducedMotion);
+  const handoff = useOfficeHandoffs(latest, products, !flat && !reducedMotion);
   const results = products.filter(isOfficeResult);
   const stopped = products.filter((product) => (product.office_attention || product.office_preview?.notice) && !working(product) && product.stage !== 'approved').length;
   const attentionCount = stopped + Number(Boolean(failedPdf || (pdfDraft && !pdfDraft.saved)));
@@ -71,8 +68,8 @@ export function OfficePage() {
 
   const tasks: Record<EmployeeId, OfficeTask[]> = { materials: [], research: [], compliance: [], production: [] };
   if (uploading) tasks.materials.push({ id: 'upload', title: uploading, message: 'PDF에서 제품 설명과 사진을 읽고 있어요.', state: 'running' });
-  if (startingSearch || search.data?.status === 'running') {
-    tasks.research.push({ id: 'search', title: 'Glowif 공개 후기', message: search.data?.message || '후기를 읽고 반복되는 사용 불편을 찾고 있어요.', state: 'running' });
+  if (startingSearch || review.data?.busy) {
+    tasks.research.push({ id: 'review', title: `${latestRun?.category_label ?? '스킨케어'} 후기 리뉴얼 제안`, message: latestRun?.message || '올리브영 판매 상위 제품을 찾고 있어요.', state: 'running' });
   }
   for (const item of products.filter(working)) {
     const owner = stageOwner(item);
@@ -93,7 +90,7 @@ export function OfficePage() {
   const anyTask = employees.find(({ id }) => tasks[id].length > 0);
   const speaker = employees.find(({ id }) => id === xfer) ?? anyTask;
   const task = speaker && (tasks[speaker.id].find(({ id }) => id === latest) ?? tasks[speaker.id][0]);
-  const searchNotice = search.data?.status === 'failed' || search.data?.status === 'skipped' ? search.data.message : '';
+  const searchNotice = latestRun?.status === 'failed' ? latestRun.message : '';
   const notice = pdfError || (hit && !working(hit) ? hit.office_attention || hit.office_preview?.notice || (hit.last_job?.ok === false ? '카드 제작을 완료하지 못했어요.' : '') : '') || searchError || searchNotice;
   const banner = notice || task?.message || (complete ? '카드 이미지를 결과물에 보냈어요.' : '');
   const speakerName = notice ? '오피스' : speaker?.name ?? '카드 제작';
@@ -163,20 +160,19 @@ export function OfficePage() {
     }
   }
 
-  async function startLiveSearch() {
-    if (!search.data || search.data.status === 'running' || startingSearch) return;
+  async function startReview(category: string) {
+    if (!review.data || review.data.busy || startingSearch) return;
     setDesk(null);
     chooseRoom('overview');
     setStartingSearch(true);
     setSearchError('');
     try {
-      search.setData(await studioFetch<GlowifResearchStatus>('/glowif/research', { method: 'POST', body: { make_cards: true } }));
-      list.refresh();
+      await studioFetch<ReviewRun>('/review/runs', { method: 'POST', body: { category } });
     } catch (error) {
-      setSearchError(error instanceof Error ? error.message : '후기 검색을 시작하지 못했어요.');
+      setSearchError(error instanceof Error ? error.message : 'TOP10 찾기를 시작하지 못했어요.');
     } finally {
       setStartingSearch(false);
-      search.refresh();
+      review.refresh();
     }
   }
 
@@ -198,7 +194,7 @@ export function OfficePage() {
       <div className="office-topbar">
         <div className="office-brand">
           <span className="office-brand-mark"><Icon name="layers" size={24} /></span>
-          <div><p>GLOWIF STUDIO</p><h1>AI 오피스</h1></div>
+          <div><p>SKINCARE STUDIO</p><h1>AI 오피스</h1></div>
         </div>
         <div className="office-totals" aria-label="오피스 업무 현황">
           <span><Icon name="grid" size={19} /><span><strong>{employees.length}명</strong><small>전체 직원</small></span></span>
@@ -297,8 +293,8 @@ export function OfficePage() {
       </nav>
       {activeEmployee && (
         <OfficeWorkDialog key={activeEmployee.id} employee={activeEmployee} tasks={tasks[activeEmployee.id]} ready={connected}
-          upload={upload} search={activeEmployee.id === 'research' && search.data ? startLiveSearch : null}
-          searchFinished={search.data?.finished_at} productName={(id) => products.find((product) => product.id === id)?.name}
+          upload={upload} search={activeEmployee.id === 'research' && review.data ? startReview : null}
+          categories={review.data?.categories ?? []} latestRun={latestRun}
           openProduction={(section) => { setDesk(null); setShowResults(section === 'results'); setShowSupervisor(section === 'manage'); list.refresh(); }}
           close={() => setDesk(null)} />
       )}

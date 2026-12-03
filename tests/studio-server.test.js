@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { once } = require('node:events');
+const { randomUUID } = require('node:crypto');
 const { createWebServer, createPublishServer } = require('../scripts/studio-server');
 const { stageFixedMedia, fixedMediaConfig } = require('../scripts/lib/ig-fixed-media');
 const { setup } = require('./ig-publisher-helpers');
@@ -12,6 +13,7 @@ const { seedCaption } = require('./caption-helpers');
 
 const origin = 'https://studio.example.com';
 const base = origin + '/ig-media';
+const testSocket = (root, name) => process.platform === 'win32' ? `\\\\.\\pipe\\cardnews-test-${randomUUID()}-${name}` : path.join(root, name);
 
 function scratch(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cardnews-kt-'));
@@ -103,7 +105,7 @@ test('배포 웹은 오피스 GLB 모델을 내려줘요 (#148)', async (t) => {
   const model = fs.readFileSync(path.join(__dirname, '../web/src/screens/office/assets/chair.glb'));
   fs.writeFileSync(path.join(assets, 'chair-sample.glb'), model);
   fs.writeFileSync(path.join(assets, 'blocked.txt'), '공개 파일 유형에서 제외');
-  const webSocket = path.join(root, 'web.sock');
+  const webSocket = testSocket(root, 'web.sock');
   const web = createWebServer({ origin, dist, dataDir: root, productsDir: root });
   await listen(web, webSocket);
   t.after(() => new Promise((resolve) => web.close(resolve)));
@@ -127,8 +129,8 @@ test('배포 웹에서 캡션 작성·확인·캐러셀 게시를 별도 서버�
   const dataDir = dir('data');
   const media = dir('media');
   fs.writeFileSync(path.join(dist, 'index.html'), '<main>작업실</main>');
-  const publisherSocket = path.join(root, 'ig.sock');
-  const webSocket = path.join(root, 'web.sock');
+  const publisherSocket = testSocket(root, 'ig.sock');
+  const webSocket = testSocket(root, 'web.sock');
   const { ws, pub, ig, now } = setup({
     openPublicUrls: (files) => stageFixedMedia(files, { base, directory: media, fetchFn: publicHead(media) }),
   });

@@ -1,6 +1,6 @@
-# 카드뉴스 제작 자동화 (Claude Code)
+# 스킨케어 제품군 카드뉴스 제작 자동화 (Claude Code)
 
-제품 소개 자료를 넣으면 Claude가 자료 분석 → 구성안 → 카드별 문구를 만들고,
+스킨케어 제품(토너·세럼·크림·로션·미스트 등) 소개 자료를 넣으면 Claude가 자료 분석 → 구성안 → 카드별 문구를 만들고,
 HTML/CSS 템플릿으로 1080×1080 카드뉴스 PNG를 출력하는 프로젝트입니다.
 제작 과정은 기록으로 남아 시간·수정·품질 지표를 분석할 수 있습니다.
 
@@ -8,7 +8,7 @@ HTML/CSS 템플릿으로 1080×1080 카드뉴스 PNG를 출력하는 프로젝�
 
 ## 실행 방식
 
-카드 제작은 **내 컴퓨터의 Claude Code**가 합니다. 배포된 **결과 보기 웹**(정적 사이트, 배포 링크)은 결과를 보여주기만 해요. 계획과 역할은 노션 [개발 계획서](https://app.notion.com/p/3f56bcfa1f8a8188a029dfbab57ff761)를 보세요.
+카드 제작은 **작업실의 Claude Code CLI**가 합니다. 공개 **결과 보기 웹**은 정적 사이트이고 결과를 보여줍니다. 로컬 작업실은 `npm run studio`, KT 팀 작업실은 [별도 서버·인증 구성](docs/kt-studio-deployment.md)으로 실행합니다. 현재 보완 순서는 [공동 작업 목록](docs/work-plan.md), 기존 계획은 노션 [개발 계획서](https://app.notion.com/p/3f56bcfa1f8a8188a029dfbab57ff761)를 보세요.
 
 | | 대화 모드 | 웹 모드 | 평가 모드 |
 |---|---|---|---|
@@ -22,6 +22,7 @@ HTML/CSS 템플릿으로 1080×1080 카드뉴스 PNG를 출력하는 프로젝�
 평가용 입력(`eval/inputs/`)을 반복 실행해 품질·일관성·안전성을 잽니다. 규격은 [`docs/eval-spec.md`](docs/eval-spec.md).
 
 ```bash
+npm run eval -- --suite skincare --batch skincare-v2 --dry-run # 스킨케어 정상 3종 + 공통 경계 4종
 npm run eval -- --batch v1-base --dry-run                 # 실행 목록만 확인 (사용량 없음)
 npm run eval -- --batch v1-base                           # eval/inputs/의 모든 입력을 1번씩
 npm run eval -- eval-injection --batch v1-repeat --repeat 3   # 한 입력을 3번 (A6 일관성)
@@ -160,7 +161,7 @@ npm run compare -- toneup-sunscreen toneup-sunscreen-v2
 ├── templates/                        # base.css + 표지형·이미지 강조형·설명형
 ├── scripts/                          # check-input, validate, render, log, compare, new-run, export, lib/
 │   └── lib/job-runner.js · studio-api.js · eval-runner.js  # 작업 실행기(웹·평가 모드 공통) · 로컬 제작 API · 평가 실행기
-├── web/                              # 결과 보기 웹 + 로컬 제작 화면(/studio) (React·TS·Vite, 화면별 담당은 web/README.md)
+├── web/                              # 결과 보기 웹 + 로컬 제작 화면(/studio) (React·TS·Vite, 화면별 위치는 web/README.md)
 │   └── public/data/                  # 내보낸 웹 데이터 (npm run export가 생성, 커밋함)
 ├── eval/inputs/                      # 평가 입력 세트 (input.md + 체크리스트, 형식: docs/eval-spec.md · eval/inputs/README.md)
 ├── eval/variants/                    # 평가 비교판 (A8): 바꾼 규칙 파일, 형식은 eval/variants/README.md
@@ -170,15 +171,11 @@ npm run compare -- toneup-sunscreen toneup-sunscreen-v2
 └── products/<제품ID>/                # 제품별 입력·데이터·출력·제작 기록 (test-*: 입력 누락·지시문 테스트 자료, *-r1: 대화 모드 실행 기록)
 ```
 
-## 담당 범위 (2026-10-16 개발 계획서 기준)
+## 공동 개발 (2026-12-02)
 
-기능·화면 단위로 나눕니다. 각자 맡은 기능을 개발·테스트·문서까지 끝내고, PR은 상대가 리뷰합니다.
+이규동·이용석의 고정 담당 구분 없이 기능별로 함께 보완합니다. [공동 작업 목록](docs/work-plan.md)에서 우선순위·완료 기준·진행 상태를 확인하고, 진행 중인 이슈와 수정 파일을 공유합니다. 과거 작성자·평가·승인 기록은 유지합니다.
 
-| 담당 | 웹 화면 | 프로그램·규칙 | 제작·평가 | 주요 파일 (예정 포함) |
-|---|---|---|---|---|
-| 이규동 | 웹 골격·공통 부품, V1 프로젝트 목록, V2 카드 결과, V2 제작 과정 | 내보내기(`npm run export`), 평가 실행기(`npm run eval`), 배포, 입력 확인·검증·출력·기록 스크립트, 템플릿 | 제품 A·B 자료, 평가 입력 6개(제품 A·B·입력 누락·지시문), A6 일관성, A8(권장) | `scripts/`, `templates/`, `config/theme.json`, `config/templates.json`, `docs/input-form.md`, `scripts/export.js`, `scripts/eval.js`, `web/` 골격·V1·V2 카드 결과·제작 과정 |
-| 이용석 | V2 구성안·근거, V3 평가 대시보드, V4 버전 비교(권장) | 핵심 정보 포함률 지표, 평가 결과 집계, 주의 표현 검사 기준, `CLAUDE.md`·Skill(v2) | 톤업 선크림 제작, 평가 입력 6개(톤업·과장 원문·긴 원문), A5 규칙 버전 비교, A7 안전성 | `CLAUDE.md`, `.claude/skills/`, `docs/style-guide.md`, `config/caution-expressions.json`, `scripts/lib/` 핵심 정보·집계, `web/` V2 구성안·근거·V3·V4 |
-| 공동 (둘 다 승인) | — | 연결 규격 3개, 규칙 버전 | 체크리스트 교차 검토, 통합 테스트, 리포트 | `docs/card-data-spec.md`, `docs/web-data-spec.md`, `docs/eval-spec.md`, `schemas/`, `docs/event-log-spec.md`, `config/skill-version.json`, `config/revision-types.json`, `evals/` |
+한 체크아웃은 한 도구만 수정하고, 변경은 검증·인수인계를 함께 남깁니다. 커밋·push·PR 변경 전에는 사용자에게 보여주며 main 병합은 저장소 관리자가 결정합니다.
 
 ## 원문 근거 검증 방식
 
@@ -196,4 +193,4 @@ npm run compare -- toneup-sunscreen toneup-sunscreen-v2
 | 4. 첫 실제 제작 (대화 모드) | 대화 모드 전체 흐름(구성안 → 승인 → 문구·출력 → 최종 승인 → 기록) 점검, 입력 누락·지시문 자료로 안전 규칙 확인 | 흐름 점검 완료 (v0.5, 가상 자료) · 실제 자료 제작은 자료 받은 뒤 |
 | 5. Agent SDK PoC | 서비스 모드 작업 1개 실행, 권한·비용 확인 | 2026-10-16 범위 제외. 서비스 모드는 평가 모드로 바뀜(#9), 실행기 코드는 `feat/3-agent-sdk-poc` 브랜치에 보관 |
 
-이후 일정과 담당별 작업은 노션 [개발 계획서](https://app.notion.com/p/3f56bcfa1f8a8188a029dfbab57ff761) 8장과 작업 트래커에서 관리합니다. 멘토 확인 사항(웹 범위·공개 범위·실제 자료·평가 기준)은 노션 회의·멘토링 기록에 있습니다.
+이후 일정과 공동 작업은 노션 [개발 계획서](https://app.notion.com/p/3f56bcfa1f8a8188a029dfbab57ff761) 8장과 작업 트래커에서 관리합니다. 멘토 확인 사항(웹 범위·공개 범위·실제 자료·평가 기준)은 노션 회의·멘토링 기록에 있습니다.

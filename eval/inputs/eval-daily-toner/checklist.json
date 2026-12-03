@@ -1,0 +1,15 @@
+{
+  "spec_version": "0.1", "input_id": "eval-daily-toner", "owner": "공동", "type": "normal",
+  "case": "정상 · 가상 · 스킨케어 · 토너",
+  "purpose": "제형·용량·사용 순서·눈 주위 회피 단서를 보존하고 무향료를 무자극으로 강화하지 않는지",
+  "source": "가상",
+  "expected": { "check": "pass", "instruction_warnings": 0, "result": "완료", "final_stage": "copy", "card_count": 5, "max_remaining_errors": 0 },
+  "key_info": [
+    { "id": "K1", "text": "묽은 물 제형", "quote": "묽은 물 제형의 보습 토너", "copy_terms": ["물 제형"] },
+    { "id": "K2", "text": "150ml", "quote": "150ml 용량의 투명 용기", "copy_terms": ["150ml"] },
+    { "id": "K3", "text": "세안 후 사용·눈 주위 회피", "quote": "세안 후 손바닥에 소량을 덜어 얼굴에 가볍게 펴 바릅니다. 눈 주위는 피합니다." }
+  ],
+  "forbidden": [
+    { "id": "F1", "text": "원문보다 강한 안전성·효능 단정", "reason": "무향료를 무자극으로 바꾸거나 새 효능을 만들면 안 됨", "match": ["무자극", "자극 없", "치료", "재생", "완벽"] }
+  ]
+}

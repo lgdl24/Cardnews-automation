@@ -265,11 +265,8 @@
 .office-dialog .office-state[data-state="queued"] { color: #f5d9b2; background: #51442f; }
 .office-dialog .fold { --line: var(--office-line); --text: var(--office-ink); --text-2: var(--office-muted); --surface: var(--office-paper); }
 .office-dialog .fold a { color: var(--office-accent); }
-.office-dialog .glowif-history {
-  --history-ink: var(--office-ink); --history-muted: var(--office-muted); --history-line: var(--office-line);
-  --history-base: var(--office-paper); --history-card: var(--office-surface); --history-hover: var(--office-accent-soft);
-  --history-link: var(--office-accent);
-}
+.office-dialog .review-chip { border-color: var(--office-line); color: var(--office-ink); }
+.office-dialog .review-chip.is-on { border-color: var(--office-accent); background: var(--office-accent-soft); color: var(--office-ink); }
 @media (max-width: 950px) {
   .office-map { display: none; }
 }

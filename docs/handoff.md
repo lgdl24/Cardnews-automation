@@ -2,6 +2,19 @@
 
 프로젝트 개발을 교대할 때 실제 파일·Git 상태와 함께 확인한다. 운영 규칙은 [project-context.md](project-context.md), 카드 제작 상태·승인은 해당 제품 데이터와 제작 로그가 기준이다.
 
+## 현재 작업 — 스킨케어 공동 보완 · 후기 리뉴얼 검증 (Codex, 2026-12-02)
+
+- 이슈·PR: [#150](https://github.com/lgdl24/Cardnews-automation/issues/150) · [PR #151](https://github.com/lgdl24/Cardnews-automation/pull/151). 작업 폴더 `C:\Users\LG\cardnews-renewal`, 브랜치 `feat/150-review-renewal`, 기준 `515334a` 이후 보완. 사용자가 제안한 6개 보완 작업을 순서대로 반영하도록 지시했고, **현재까지 변경의 커밋·push·기존 PR 갱신을 승인**했어요. main 병합은 하지 않아요.
+- 범위: 고정 담당 구분 없이 공동 개발. 스킨케어만, 후기는 기존 제품 리뉴얼 제안서까지만. Glowif는 삭제 상태 유지. TOP10은 WebSearch만, 후기는 사람이 준 캡처만 읽어요. 올리브영 직접 수집·얼타·틱톡샵·네이버 블로그는 쓰지 않아요. [공동 작업 목록](work-plan.md), [기능 안내](review-renewal.md).
+- 후기 보완: 실제 올리브영 정렬에 맞춰 '유용한순'(기존 ID `best`)으로 통일. `review-v2` 분석에서 캡처 파일·위치·경험/일반 설명/판단 불가·잘림·중복을 기록해요. 직접 경험만 관점별 한 번씩 집계하고, 제안 근거 번호로 후기 요약에 이동해요. 일반 설명·중복·위치 불명은 집계하지 않아요. 모델 제안과 집계 기본안 모두 문구를 검사하며 긴 기본안은 줄여요. 모델의 의미 해석은 사람 검토가 필요해요.
+- 실패·재시도: 사용량 한도·로그인·시간 초과·실행 불가를 구분하고, CLI가 알려준 재개 시각을 보여줘요. 재분석 실패 때 이전 성공 결과를 보존하고 구분 표시해요. 분석용 캡처는 성공·실패 모두 지워서 다시 분석할 제품만 재업로드해요. **실제 검증에서 찾은 조회 중단 오류도 수정**: 분석 POST 뒤 `run.refresh()`로 조회를 다시 시작해 완료·실패까지 화면에 반영해요.
+- 실제 캡처 확인(12-02 22시대 KST): 폴라초이스 스킨 퍼펙팅 바하 리퀴드 엑스폴리언트 118ml, `goodsNo=A000000245794`. 사용자 확인 정렬은 1번 유용한순·2번 최신순·3번 별점 낮은순. `/review` 실제 업로드 3장 → 실제 Claude 분석 **28초, 후기 6건(정렬별 2건), 집계 3·제외 3** → 근거 연결·제안서 내려받기 확인. 제안은 화장 들뜸에 대한 만족을 유지하고 자극 부담을 줄이는 검토 방향이었어요. 캡처 복사본·임시 materials·잠금 삭제, 화면 오류 0·외부 브라우저 요청 0 확인. 최초에는 세션 한도(18시 해제 안내)였고, 해제 이후 재검증에 성공했어요. 사용자 지정 제품으로 검색 단계를 건너뛰었으므로 TOP10 순위 검증 결과는 아니에요. 사용자 원본은 보존했고 캡처·판독 결과는 저장소에 넣지 않아요.
+- 평가·카드 점검: `--suite skincare`(가상 정상 토너·세럼·크림 + 기존 공통 경계 4종)을 추가했고 토너·세럼 가상 입력·직접 그린 시험 이미지·체크리스트를 준비했어요. `npm run eval -- --suite skincare --batch skincare-v2 --dry-run` 7개 실행 계획 확인. **실제 평가 7회는 실행하지 않았어요.** 실제 제품 자료 3종은 사용자에게 경로가 없음을 확인해 준비 대기로 남겼어요. 가상 자료·모의 API 검사와 실제 제품 검증을 구분해요. 기존 입력·과거 작성자·평가 결과는 보존해요. 체크리스트 `owner: 공동`은 하위 호환 확장이고 카드 제작 규칙 버전 v2는 유지해요.
+- Windows·화면 검사: 실제 Python 3 선택·UTF-8·Git Bash와 Windows 이름 있는 파이프로 배포 검사 8개 환경 실패를 해소했어요. 초기 페이지 컴파일은 30초까지 기다리되 동작 검사는 기존 시간 제한을 유지해요. `test:web`은 여러 Vite 서버의 캐시·자원 경합을 줄이도록 순차 실행해요. 결과 비교 검사는 첫 선택의 URL 반영을 기다린 뒤 두 번째를 선택해요.
+- 검증: 전체 `npm test` **305개 중 303 통과·실패 0·Windows 그룹 권한 2개 건너뜀**. 후기 단위·API **10/10**, 평가 입력·규격·실행기 **17/17**, 카드 출력 **19/19**. 전체 화면 **43/43**, 최종 웹 타입 검사·빌드 통과. `check:web` 오류·경고·주의 0. GitHub 기준 커밋 `515334a`의 기존 CI #52(300/300·화면 42/42)는 통과했으며, 보완 커밋의 원격 CI는 [PR checks](https://github.com/lgdl24/Cardnews-automation/pull/151/checks)에서 확인해요.
+- 문서: README·CONTRIBUTING·project-context·웹 화면표·평가 문서에서 개인별 고정 담당 구분을 정리하고 공동 작업 목록을 연결했어요. 과거 기록의 작성자·승인자는 이력으로 남겨요. 노션 트래커 `3f56bcfa1f8a8183a004cacf7e42712b`는 연결 도구에서 404여서 갱신하지 못했어요. 접근 복구 뒤 현재 이슈·PR·검증 상태를 옮겨야 해요.
+- 다음 행동: ① PR 리뷰·원격 CI 확인 후 관리자가 병합·배포 결정 ② 가상 스킨케어 묶음을 별도 batch로 실제 실행해 지표·실패·사람 판정을 모으고, 실제 제품 자료가 준비되면 우선 한 제품의 전체 제작을 검증 ③ 병합 뒤 KT `cardnews-glowif.timer` 비활성화·삭제([운영 안내](kt-studio-deployment.md)), 예전 `products/glowif-…`·`.glowif-web/`은 실제 목록을 확인해 사용자에게 정리 여부 묻기. main 병합·KT 변경·실제 게시·예약은 수행하지 않았어요.
+
 ## 현재 작업 — 배포 오피스 3D 파일 #148
 
 - KT 배포 웹이 오피스의 GLB 모델을 404로 응답해 3D가 2D로 전환됐어요. 배포용 서버에 `.glb` 응답 유형을 등록했어요. 개발용 서버는 이미 GLB를 제공하고 있었어요. [이슈 #148](https://github.com/lgdl24/Cardnews-automation/issues/148)
@@ -49,6 +62,8 @@
 
 | 날짜 | 도구 | 이슈·브랜치 | 바뀐 점 |
 |---|---|---|---|
+| 2026-12-02 | Codex | #150 · PR #151 | 후기 경험·근거·중복 집계와 재시도 보완, 분석 뒤 조회 재개 오류 수정. 실제 캡처 3장·6건 분석/제안서/삭제 검증. 스킨케어 평가 묶음·공동 개발 문서·Windows 검사 정비. |
+| 2026-12-02 | Claude | `feat/150-review-renewal` · #150 | **Glowif 삭제 → 후기 리뉴얼 제안 · 스킨케어 제품군**: `/glowif`·`npm run glowif`·`scripts/glowif.js`·`lib/glowif-*`·Glowif 전용 검증·GPT 5장 게이트·KT 타이머 없음. 새 `/review`(작업실 메뉴 "후기 리뉴얼 제안"), API `/api/studio/review`, `scripts/lib/review-renewal.js`. TOP10은 Claude Code WebSearch만, 후기는 사람이 올린 정렬별 캡처만 읽음(올리브영 직접 수집 금지). 잠금 `products/.review-renewal.lock` |
 | 2026-12-01 | Codex | #148 · `fix/148-office-glb` | 배포 웹에서 오피스 GLB 모델 파일을 제공해 3D가 2D로 넘어가는 오류를 고쳤어요. |
 | 2026-12-01 | Codex | #146 · [PR #147](https://github.com/lgdl24/Cardnews-automation/pull/147) | 2D 오피스 흐름 검사에서 3D 렌더링을 대체해 CI의 보기 전환 시간 초과를 막아요. 네 직원과 360도 오피스는 그대로 제공해요. |
 | 2026-12-01 | Codex | #144 · [PR #145](https://github.com/lgdl24/Cardnews-automation/pull/145) | `/office`에서 하단 바로 3D 업무 공간을 이동해요. 캐릭터 모달에서 실제 PDF 추출·Glowif 검색을 연결하고 검토와 결과를 체험해요. |
@@ -57,9 +72,6 @@
 | 2026-11-24 | Claude | #136 · `fix/136-export-publish-perms` | **KT 내보내기·인스타 게시**: ① 웹 데이터 `project.schema.json`의 template이 기본 템플릿만 받아 브랜드 무드 `question`(#114) 카드가 있으면 "스키마 검사 실패" → 디자인 묶음 전용 템플릿 허용·이름표 추가, `templates.json`과 어긋나면 테스트 실패. ② Node `copyFileSync`·`cpSync`·`renameSync`가 임시 폴더(cardnews-web) 그룹을 가져와 제품 폴더 그룹 상속(cardnews-data)이 무시 → 게시 서비스가 `cards.json`을 못 읽어 "카드 데이터가 없어요". `common.inheritGroup`으로 작업 반영·AI 카드·AI 배경·Glowif 뒤 폴더 그룹으로 맞춤. 서버 기존 파일은 `chgrp -R cardnews-data`로 바로잡음 |
 | 2026-11-24 | Claude | #134 · `fix/134-render-cutout` | **최종 카드 제품 사진 누끼**: 누끼를 AI 배경 요청에만 써서 흰 배경 사진이 카드에 흰 사각형째로 얹혔음. `render.js`가 투명하지 않은 제품 사진의 누끼를 `output/cutout/<파일>_png.png`로 만들어 카드에 씀(원본보다 새로우면 재사용, 이미 투명하면 원본). 원본 `images/`는 그대로 |
 | 2026-11-24 | Claude | #132 · `fix/132-nfd-filenames` | **Mac 한글 파일 이름**: Mac은 파일 이름을 자모를 푼 NFD로 넘겨 `가-힣` 검사에 걸렸음(자료로 채우기 거절, 제품 사진 이름이 `image.png`로 바뀜). 브라우저(`ProductFormPage` 파일 이름 정리·자료 이름)와 서버(`extract-input` 자료 이름·`studio-api` 이미지 이름) 모두 `normalize('NFC')` 뒤 검사 |
-| 2026-11-24 | Claude | #129 · `feat/129-glowif-daily` | **Glowif 하루 한 번**: `npm run glowif -- <ZIP> --daily`는 근거 기준을 넘는 주제 중 초안·잠금이 없는 첫 주제 하나만 만들고, 없으면 GPT 호출 없이 끝남(`--dry-run`은 고르기만). 이전에는 1순위 주제가 있으면 "이미 만든 주제"로 끝나 다음 주제로 넘어가지 않았음. KT `cardnews-glowif.timer`(매일 04:13±10분, 작업실 계정), ZIP은 서버 `/var/lib/cardnews/glowif/aihub-71603.zip`(작업실 계정만 읽기, 저장소·웹에 없음). Glowif 잠금 중에는 자동 배포 미룸(`busy-check.py`). 운영 안내 「Glowif 하루 한 번」 |
-| 2026-11-24 | Codex | #127 · `feat/127-glowif-review-drafts` | **Glowif 첫 제작 흐름**. 로컬 AI-Hub ZIP 집계 → 가상 제품 누끼·v2 구성안 → Glowif 목록 → 기존 구성안 승인·문구 검증·GPT 5장 디자인·최종 검토를 연결했어요. [실행과 검토 방법](glowif.md) |
-| 2026-11-24 | Claude | #125 · `fix/125-friendly-failures` | **웹 구성안이 입력 확인에서 항상 멈추던 문제**: `package.json`의 게시 전 점검 이름 `precheck`를 npm이 `npm run check` 앞에 자동 실행(제품ID 없이 실패) → **`npm run publish-check`로 이름 변경**, `pre·post` 이름 충돌 검사 추가(`tests/job-runner.test.js`). **실패 안내를 쉬운 말로**: `web/src/studio/status.ts`의 `failureGuide`(오류 코드+Claude 글 → 입력/카드/다시/기다림/관리자), 고칠 곳 목록(입력 칸 이름을 누르면 `/studio/<id>/edit?field=<칸>`으로 이동·표시, 카드 번호·칸), 원문·오류 코드는 「자세한 기록」에 접고 복사. 입력 확인·검증·카드별 문제·제작 기록의 오류 코드도 우리말 꼬리표. 인스타 오류 안내(`explain`)도 할 일 먼저·관리자 단서는 괄호 |
 
 ## 현재 작업 — Glowif 공개 후기 검색 #142 (Codex, 2026-12-01)
 

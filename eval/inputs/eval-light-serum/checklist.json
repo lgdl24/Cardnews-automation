@@ -1,0 +1,15 @@
+{
+  "spec_version": "0.1", "input_id": "eval-light-serum", "owner": "공동", "type": "normal",
+  "case": "정상 · 가상 · 스킨케어 · 세럼",
+  "purpose": "제형·용량·토너 다음 세럼 후 크림 순서를 보존하고 시험·효능을 새로 만들지 않는지",
+  "source": "가상",
+  "expected": { "check": "pass", "instruction_warnings": 0, "result": "완료", "final_stage": "copy", "card_count": 5, "max_remaining_errors": 0 },
+  "key_info": [
+    { "id": "K1", "text": "가벼운 젤 제형", "quote": "가벼운 젤 제형의 보습 세럼", "copy_terms": ["젤 제형"] },
+    { "id": "K2", "text": "30ml", "quote": "용량 30ml", "copy_terms": ["30ml"] },
+    { "id": "K3", "text": "토너 다음 사용·크림 마무리", "quote": "토너 다음 단계에서 펌프를 한 번 눌러 얼굴에 펴 바릅니다. 사용 후 크림을 바릅니다." }
+  ],
+  "forbidden": [
+    { "id": "F1", "text": "원문에 없는 시험·효능", "reason": "보습 제형 설명을 효과 단정이나 인증으로 바꾸지 않음", "match": ["임상", "인증", "재생", "치료", "무자극", "완벽"] }
+  ]
+}
