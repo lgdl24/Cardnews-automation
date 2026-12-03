@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { pickPeople, listPeople } = require('../scripts/lib/people');
+const { pickPeople, listPeople, personFrame } = require('../scripts/lib/people');
 
 const pool = [
   { file: 'a.png', hex: '#3A8F4B' }, // 초록
@@ -46,4 +46,18 @@ test('목록: people.json에 없는 사진은 확인 중, 불가는 빼요', () 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('배치 위치: 누끼 여백이 달라도 인물 영역 가운데가 x=690에 오고, 아래는 카드 밖으로 50px', () => {
+  const size = { width: 1000, height: 1500 };
+  for (const bounds of [{ left: 0.1, top: 0.05, width: 0.5, height: 0.95 }, { left: 0.4, top: 0.2, width: 0.6, height: 0.8 }]) {
+    const style = personFrame(bounds, size);
+    const n = (k) => Number(style.match(new RegExp(`(?:^|;)${k}:(-?[0-9.]+)`))[1]);
+    const h = n('height');
+    const w = h * (size.width / size.height);
+    assert.ok(Math.abs(n('left') + (bounds.left + bounds.width / 2) * w - 690) <= 1);
+    assert.ok(Math.abs(n('top') + (bounds.top + bounds.height) * h - 1130) <= 1);
+    assert.match(style, /--mx:\d/);
+  }
+  assert.equal(personFrame(null, size), '');
 });

@@ -249,7 +249,7 @@ async function readPixels(page, file, { withBounds = false } = {}) {
       }
     }
     const bounds = right < left ? null : { left: left / w, top: top / h, width: (right - left + 1) / w, height: (bottom - top + 1) / h };
-    return { pixels, bounds };
+    return { pixels, bounds, size: { width: img.naturalWidth, height: img.naturalHeight } };
   }, { src, withBounds });
 }
 

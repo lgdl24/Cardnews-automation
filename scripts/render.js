@@ -221,11 +221,13 @@ async function main() {
   // 3~4장 인물 사진 (people/ 폴더, 저장소 밖). 카드 색과 어울리는 사진을 제품마다 고정으로 골라요
   const personTargets = targets.filter((c) => PERSON_CARDS.includes(c.no) && c.template !== 'cover');
   let personPicks = new Map();
+  let personPool = [];
   const people = personTargets.length ? listPeople() : [];
   if (people.length) {
     const colorPage = await (await startBrowser()).newPage();
     try {
       const pool = await withColors(colorPage, people);
+      personPool = pool;
       personPicks = pickPeople({ pool, color: cardTheme.color, productId: id, cardNos: personTargets.map((c) => c.no) });
     } finally { await colorPage.close(); }
     const unsure = [...new Set(personPicks.values())].filter((f) => people.find((p) => p.file === f)?.usage !== '가능');
@@ -240,7 +242,7 @@ async function main() {
   const htmlFor = (card, withPerson) => buildCardHtml({
     card, cards: data.cards, total: data.cards.length, product, tpl: (withPerson && personTpl(card)) || tplOf(card), theme: cardTheme, htmlDir, imageDir, imageCrop: imageCrops.get(card.image),
     imageFile: card.image ? fileOf(card.image) : null,
-    extraImages: { ...(bgs.has(card.no) ? { ...extraImages, sceneFile: bgs.get(card.no).file, bakedProduct: bgs.get(card.no).baked } : extraImages), person: withPerson ? personOf(card.no) : null },
+    extraImages: { ...(bgs.has(card.no) ? { ...extraImages, sceneFile: bgs.get(card.no).file, bakedProduct: bgs.get(card.no).baked } : extraImages), person: withPerson ? personOf(card.no) : null, personStyle: withPerson ? (personPool.find((p) => p.file === personPicks.get(card.no))?.frame || '') : '' },
   });
 
   // HTML 생성

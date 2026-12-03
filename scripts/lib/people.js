@@ -76,10 +76,39 @@ async function withColors(page, people) {
   const out = [];
   for (const p of people) {
     let hex = null;
-    try { hex = representativeColor(await readPixels(page, p.abs)).hex; } catch { hex = null; }
-    out.push({ ...p, hex });
+    let frame = null;
+    try {
+      const { pixels, bounds, size } = await readPixels(page, p.abs, { withBounds: true });
+      hex = representativeColor(pixels).hex;
+      frame = personFrame(bounds, size);
+    } catch { hex = null; }
+    out.push({ ...p, hex, frame });
   }
   return out;
 }
 
-module.exports = { PERSON_CARDS, MANIFEST, peopleDir: DIR, listPeople, pickPeople, withColors, seeded };
+/**
+ * 인물 배치 위치 (순수 함수): 누끼의 실제 인물 영역(bounds, 0~1)을 기준으로 카드(1080) 안 크기·위치와 번짐 범위를 정해요.
+ * 사진마다 여백이 달라도 인물이 오른쪽 가운데(x≈690)에 오고, 아래는 카드 밖으로 살짝 잘리며, 가장자리는 인물 영역 기준으로 흐려져요.
+ * @returns {string} img의 style 값 (영역을 못 재면 '')
+ */
+function personFrame(bounds, size, { card = 1080, centerX = 690, maxW = 760 } = {}) {
+  if (!bounds || !size?.width || !size?.height) return '';
+  const visAspect = (bounds.width * size.width) / (bounds.height * size.height);
+  const visH = Math.min(card * 1.08, maxW / visAspect); // 인물 영역 높이(px)
+  const h = visH / bounds.height;
+  const w = h * (size.width / size.height);
+  const left = centerX - (bounds.left + bounds.width / 2) * w;
+  const top = card + 50 - (bounds.top + bounds.height) * h;
+  const pct = (v) => `${(v * 100).toFixed(1)}%`;
+  return [
+    `left:${Math.round(left)}px`, `top:${Math.round(top)}px`, `height:${Math.round(h)}px`,
+    `--mx:${pct(bounds.left + bounds.width / 2)}`, `--my:${pct(bounds.top + bounds.height * 0.42)}`,
+    `--mw:${pct(bounds.width * 0.53)}`, `--mh:${pct(bounds.height * 0.66)}`,
+    `--ft0:${pct(bounds.top)}`, `--ft1:${pct(bounds.top + bounds.height * 0.32)}`,
+    `--fl0:${pct(bounds.left)}`, `--fl1:${pct(bounds.left + bounds.width * 0.22)}`,
+    `--fr0:${pct(1 - bounds.left - bounds.width)}`, `--fr1:${pct(1 - bounds.left - bounds.width * 0.84)}`,
+  ].join(';');
+}
+
+module.exports = { PERSON_CARDS, personFrame, MANIFEST, peopleDir: DIR, listPeople, pickPeople, withColors, seeded };
