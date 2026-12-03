@@ -95,7 +95,7 @@ async function withColors(page, people) {
 function personFrame(bounds, size, { card = 1080, centerX = 690, maxW = 760 } = {}) {
   if (!bounds || !size?.width || !size?.height) return '';
   const visAspect = (bounds.width * size.width) / (bounds.height * size.height);
-  const visH = Math.min(card * 1.08, maxW / visAspect); // 인물 영역 높이(px)
+  const visH = Math.min(card, maxW / visAspect); // 인물 영역 높이(px). 카드 높이까지만 — 머리 위가 잘리지 않게(위 50px 여유)
   const h = visH / bounds.height;
   const w = h * (size.width / size.height);
   const left = centerX - (bounds.left + bounds.width / 2) * w;
@@ -105,9 +105,9 @@ function personFrame(bounds, size, { card = 1080, centerX = 690, maxW = 760 } = 
     `left:${Math.round(left)}px`, `top:${Math.round(top)}px`, `height:${Math.round(h)}px`,
     `--mx:${pct(bounds.left + bounds.width / 2)}`, `--my:${pct(bounds.top + bounds.height * 0.42)}`,
     `--mw:${pct(bounds.width * 0.53)}`, `--mh:${pct(bounds.height * 0.66)}`,
-    `--ft0:${pct(bounds.top)}`, `--ft1:${pct(bounds.top + bounds.height * 0.32)}`,
+    `--ft0:${pct(bounds.top)}`, `--ft1:${pct(bounds.top + bounds.height * 0.16)}`,
     `--fl0:${pct(bounds.left)}`, `--fl1:${pct(bounds.left + bounds.width * 0.22)}`,
-    `--fr0:${pct(1 - bounds.left - bounds.width)}`, `--fr1:${pct(1 - bounds.left - bounds.width * 0.84)}`,
+    `--fr0:${pct(1 - bounds.left - bounds.width)}`, `--fr1:${pct(1 - bounds.left - bounds.width * 0.74)}`,
   ].join(';');
 }
 

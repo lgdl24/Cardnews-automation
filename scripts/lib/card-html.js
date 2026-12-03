@@ -56,6 +56,7 @@ function buildCardHtml({ card, cards = [], total, product, tpl, theme, htmlDir, 
       : extraImages.scene ? escapeHtml(path.relative(htmlDir, path.join(imageDir, extraImages.scene)).split(path.sep).join('/')) : '',
     // 3~4장 인물 전용 배치(templates/person/)의 인물 누끼 (people/, 절대 경로)
     personStyle: escapeHtml(extraImages.personStyle || ''),
+    personClass: escapeHtml(extraImages.personClass || ''),
     person: extraImages.person ? escapeHtml(path.relative(htmlDir, extraImages.person).split(path.sep).join('/')) : '',
     textureClass: extraImages.texture ? 'has-texture' : 'no-texture',
     sceneClass: extraImages.sceneFile || extraImages.scene ? 'has-scene' : 'no-scene',

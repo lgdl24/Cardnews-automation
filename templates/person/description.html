@@ -13,7 +13,7 @@
     /* 무광 인쇄 느낌: 대비·채도를 낮추고 살짝 따뜻하게 */
     filter: saturate(0.8) contrast(0.9) brightness(1.05) sepia(0.06);
     /* 인물 영역 기준 번짐: 가운데 타원 + 위(머리 위 소품)·왼쪽·오른쪽 끝(잘린 원본 경계) */
-    --mask: radial-gradient(ellipse calc(var(--mw, 46%) * var(--k, 1)) calc(var(--mh, 50%) * var(--k, 1)) at var(--mx, 52%) var(--my, 46%), #000 38%, rgba(0,0,0,.55) 66%, transparent 94%),
+    --mask: radial-gradient(ellipse calc(var(--mw, 46%) * var(--k, 1)) calc(var(--mh, 50%) * var(--k, 1)) at var(--mx, 52%) var(--my, 46%), #000 45%, rgba(0,0,0,.55) 70%, transparent 94%),
       linear-gradient(to bottom, transparent var(--ft0, 6%), #000 var(--ft1, 30%)),
       linear-gradient(to right, transparent var(--fl0, 0%), #000 var(--fl1, 15%)),
       linear-gradient(to left, transparent var(--fr0, 0%), #000 var(--fr1, 12%));
@@ -23,7 +23,7 @@
   .person__photo[style*="left"] { right: auto; bottom: auto; }
   /* 두 겹: 아래 흐린 사진이 가장자리를 부드럽게 번지게, 위 선명한 사진은 안쪽만 */
   .person__photo--soft { filter: saturate(0.75) contrast(0.88) brightness(1.06) sepia(0.06) blur(10px); opacity: 0.85; --k: 1.05; }
-  .person__photo--sharp { z-index: 1; --k: 0.86; }
+  .person__photo--sharp { z-index: 1; --k: 0.95; }
   /* 3) 톤 맞추기: 카드 색을 사진에 입히고, 카드 색 빛을 얼굴 쪽에 얹음 */
   .person__tone { position: absolute; inset: 0; z-index: 2; background: var(--color-primary); mix-blend-mode: soft-light; opacity: 0.36; }
   .person__light { position: absolute; inset: 0; z-index: 2; mix-blend-mode: screen; opacity: 0.45;
@@ -54,8 +54,22 @@
   .person__list .desc__text { min-width: 0; flex: 1; font-size: 30px; font-weight: 600; line-height: 1.42; max-height: 128px; white-space: pre-line; }
   .person__footer { margin-top: 34px; font-size: 22px; font-weight: 600; color: var(--color-muted); }
   .person__pager { position: absolute; right: 96px; top: 88px; z-index: 4; font-size: 24px; font-weight: 700; color: var(--color-text); opacity: 0.7; }
+  /* 브랜드 무드 배치에 맞추기 (render가 personClass로 붙임) */
+  .person--serif .person__label { border-bottom: 0; padding-bottom: 0; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 400; font-size: 30px; letter-spacing: 0; }
+  .person--serif .person__title { font-family: var(--font-serif), var(--font-family), serif; }
+  .person--serif .person__pager { top: auto; bottom: 24px; right: 72px; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 400; font-size: 26px; }
+  .person--dark { --color-bg: color-mix(in srgb, var(--color-primary) 22%, #15121a); color: #fff; }
+  .person--dark .person__backdrop { background: radial-gradient(ellipse 65% 75% at 72% 38%, color-mix(in srgb, var(--color-primary) 45%, #15121a) 0%, var(--color-bg) 75%); }
+  .person--dark .person__photo { filter: saturate(0.85) contrast(0.95) brightness(0.92); }
+  .person--dark .person__photo--soft { filter: saturate(0.8) brightness(0.9) blur(10px); }
+  .person--dark .person__light { opacity: 0.25; }
+  .person--dark .person__grain { mix-blend-mode: screen; opacity: 0.05; }
+  .person--dark .person__label { color: rgb(255 255 255 / .85); border-color: rgb(255 255 255 / .6); }
+  .person--dark .person__list .desc__item::before { color: rgb(255 255 255 / .85); }
+  .person--dark .person__footer, .person--dark .person__pager { color: rgb(255 255 255 / .72); opacity: 1; }
+  .person--dark .person__caption { color: #fff; }
 </style>
-<div class="card card--person">
+<div class="card card--person {{personClass}}">
   <div class="person__backdrop" aria-hidden="true"></div>
   <img class="person__photo person__photo--soft" data-person data-decor style="{{personStyle}}" src="{{person}}" alt="">
   <img class="person__photo person__photo--sharp" data-person data-decor style="{{personStyle}}" src="{{person}}" alt="">

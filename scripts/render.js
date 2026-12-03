@@ -233,6 +233,12 @@ async function main() {
     const unsure = [...new Set(personPicks.values())].filter((f) => people.find((p) => p.file === f)?.usage !== '가능');
     console.log(`인물 사진: ${[...personPicks].map(([no, f]) => `${no}번 ${f}`).join(' · ')}${unsure.length ? ' (사용권 확인 중 — 게시 점검에서 막혀요)' : ''}`);
   }
+  // 브랜드 무드 배치(에디토리얼·몰입형)의 글꼴·밝기를 인물 배치에도 맞춤
+  const personClassOf = () => {
+    if (!isBrand) return '';
+    const layout = layoutOf(data.brand_mood);
+    return layout === 'immersive' ? 'person--serif person--dark' : layout === 'editorial' ? 'person--serif' : '';
+  };
   const personOf = (no) => (personPicks.has(no) ? people.find((p) => p.file === personPicks.get(no)).abs : null);
   // 인물 전용 배치(templates/person/<템플릿>.html): 인물이 오른쪽을 크게 차지하고 바탕에 번지듯 사라짐. 글자 칸 규칙은 원래 템플릿 그대로
   const personTpl = (card) => {
@@ -242,7 +248,7 @@ async function main() {
   const htmlFor = (card, withPerson) => buildCardHtml({
     card, cards: data.cards, total: data.cards.length, product, tpl: (withPerson && personTpl(card)) || tplOf(card), theme: cardTheme, htmlDir, imageDir, imageCrop: imageCrops.get(card.image),
     imageFile: card.image ? fileOf(card.image) : null,
-    extraImages: { ...(bgs.has(card.no) ? { ...extraImages, sceneFile: bgs.get(card.no).file, bakedProduct: bgs.get(card.no).baked } : extraImages), person: withPerson ? personOf(card.no) : null, personStyle: withPerson ? (personPool.find((p) => p.file === personPicks.get(card.no))?.frame || '') : '' },
+    extraImages: { ...(bgs.has(card.no) ? { ...extraImages, sceneFile: bgs.get(card.no).file, bakedProduct: bgs.get(card.no).baked } : extraImages), person: withPerson ? personOf(card.no) : null, personStyle: withPerson ? (personPool.find((p) => p.file === personPicks.get(card.no))?.frame || '') : '', personClass: withPerson ? personClassOf() : '' },
   });
 
   // HTML 생성
