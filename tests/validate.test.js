@@ -131,8 +131,8 @@ const cases = [
     where: '2번 카드.copy.title',
   },
   {
-    name: '설명형 항목이 3개를 넘으면 CHAR_LIMIT',
-    edit: (ws) => ws.editCards((d) => { d.cards[2].copy.items.push('핑크 베이지 컬러'); }),
+    name: '설명형 항목이 4개를 넘으면 CHAR_LIMIT',
+    edit: (ws) => ws.editCards((d) => { d.cards[2].copy.items.push('핑크 베이지 컬러', '메이크업 전 사용', '가볍게 펴 발라요'); }),
     expect: ['CHAR_LIMIT'],
     where: '3번 카드.copy.items',
   },

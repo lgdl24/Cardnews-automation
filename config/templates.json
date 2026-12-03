@@ -6,7 +6,7 @@
     "file": "templates/cover.html",
     "fields": {
       "title":    { "required": true,  "maxChars": 20, "maxCharsPerLine": 13, "maxLines": 2 },
-      "subtitle": { "required": false, "maxChars": 34, "maxCharsPerLine": 29, "maxLines": 2 },
+      "subtitle": { "required": false, "maxChars": 44, "maxCharsPerLine": 29, "maxLines": 2 },
       "badge":    { "required": false, "maxChars": 12, "maxCharsPerLine": 12, "maxLines": 1 }
     },
     "image": "optional", "trimImage": true
@@ -16,7 +16,7 @@
     "file": "templates/image.html",
     "fields": {
       "title":   { "required": true,  "maxChars": 18, "maxCharsPerLine": 17, "maxLines": 2 },
-      "caption": { "required": false, "maxChars": 40, "maxCharsPerLine": 32, "maxLines": 2 }
+      "caption": { "required": false, "maxChars": 54, "maxCharsPerLine": 32, "maxLines": 2 }
     },
     "image": "required", "trimImage": true
   },
@@ -25,7 +25,7 @@
     "file": "templates/description.html",
     "fields": {
       "title": { "required": true, "maxChars": 18, "maxCharsPerLine": 17, "maxLines": 2 },
-      "items": { "required": true, "maxItems": 3, "minItems": 1, "maxCharsPerItem": 30, "maxCharsPerLine": 21, "maxLines": 2 }
+      "items": { "required": true, "maxItems": 4, "minItems": 1, "maxCharsPerItem": 42, "maxCharsPerLine": 21, "maxLines": 2 }
     },
     "image": "none"
   },
@@ -262,7 +262,7 @@
         "label": "이미지 강조형", "file": "templates/brand/image.html",
         "fields": {
           "title": { "required": true, "maxChars": 26, "maxCharsPerLine": 13, "maxLines": 2 },
-          "caption": { "required": false, "maxChars": 40, "maxCharsPerLine": 20, "maxLines": 2 },
+          "caption": { "required": false, "maxChars": 46, "maxCharsPerLine": 24, "maxLines": 2 },
           "display": { "required": false, "maxChars": 10, "maxCharsPerLine": 10, "maxLines": 1 }
         },
         "image": "required", "trimImage": true, "roles": ["feature", "detail", "usage"]
@@ -271,7 +271,7 @@
         "label": "설명형", "file": "templates/brand/description.html",
         "fields": {
           "title": { "required": true, "maxChars": 26, "maxCharsPerLine": 13, "maxLines": 2 },
-          "items": { "required": true, "maxItems": 3, "minItems": 1, "maxCharsPerItem": 32, "maxCharsPerLine": 16, "maxLines": 2 },
+          "items": { "required": true, "maxItems": 3, "minItems": 1, "maxCharsPerItem": 34, "maxCharsPerLine": 17, "maxLines": 2 },
           "display": { "required": false, "maxChars": 10, "maxCharsPerLine": 10, "maxLines": 1 }
         },
         "image": "optional", "trimImage": true, "roles": ["feature", "detail", "usage"]

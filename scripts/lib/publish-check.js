@@ -7,6 +7,7 @@ const { readDisclosure } = require('./ai-disclosure');
 const { appliedNumbers, readReport } = require('./ai-cards');
 const { bgFiles } = require('./brand');
 const { findCautions } = require('./metrics');
+const { parseInput } = require('./common');
 const { FILE, readCaption, inspectText } = require('./ig-caption-draft');
 const CAPTION_CFG = require('../../config/instagram.json').caption;
 
@@ -109,11 +110,17 @@ function publishCheck({ productDir, data, validation, caution, sourceText = '' }
       'warn',
       [
         aiCards.length ? `AI 디자인 카드 ${aiCards.join('·')}번${unchecked.length ? `: GPT가 그린 글자가 문구와 같은지 확인 (${unchecked.join('·')}번 미확인)` : ''}` : null,
-        `GPT 이미지 카드 ${[...new Set([...aiCards, ...bgCards])].sort((a, b) => a - b).join('·')}번에 사람·의료인·가운·병원이 없는지 확인(지시문에서 금지)`,
+        `GPT 이미지 카드 ${[...new Set([...aiCards, ...bgCards])].sort((a, b) => a - b).join('·')}번에 얼굴·알아볼 수 있는 사람·의료인·가운·병원이 없는지 확인(3~4장은 얼굴 없는 손·피부만 허용)`,
       ]
         .filter(Boolean)
         .join(' · '),
     );
+
+  // 6-1) 인물 사진(3~4장 사용 장면): 초상권·광고 사용 동의는 사람이 직접 확인
+  let images = [];
+  try { images = parseInput(fs.readFileSync(path.join(productDir, 'input.md'), 'utf8')).images || []; } catch { images = []; }
+  const people = cards.filter((c) => c.image && images.find((i) => i.file === c.image)?.kind === '인물').map((c) => c.no);
+  if (people.length) add('person', '인물 사진 사용권', 'warn', `인물 사진 카드 ${people.join('·')}번: 초상권·광고 사용 동의(연예인 포함) 근거와 사용 기간·매체를 확인하고, 추천·보증처럼 읽히는 문구가 없는지 확인`);
 
   // 7) 게시 캡션 (B1에서 만듦)
   if (draft?.errors.length) add('caption', '게시 캡션', 'fail', draft.errors.join(' · '));

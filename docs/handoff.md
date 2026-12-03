@@ -2,7 +2,18 @@
 
 프로젝트 개발을 교대할 때 실제 파일·Git 상태와 함께 확인한다. 운영 규칙은 [project-context.md](project-context.md), 카드 제작 상태·승인은 해당 제품 데이터와 제작 로그가 기준이다.
 
-## 현재 작업 — 스킨케어 공동 보완 · 후기 리뉴얼 검증 (Codex, 2026-12-02)
+## 현재 작업 — 카드 글자 수·3~4장 사람 연출 (Claude, 2026-12-03)
+
+- 이슈 [#152](https://github.com/lgdl24/Cardnews-automation/issues/152). 작업 폴더 `C:\Users\LG\cardnews-renewal`, 브랜치 `feat/152-card-design-upgrade`, 기준 `afa465a`(PR #151 위). 커밋·push 전 사용자 확인 필요.
+- 배경: 12-02 멘토 피드백 — 글자 더 많아도 됨, 3~4장에 사람(연예인) 연출. 사용자가 '핀터레스트급 GPT 디자인'은 이번 범위에서 뺐고, 연예인 참고 사진은 나중에 직접 준다고 함.
+- 글자 수: 기본 묶음 표지 부제 34→44, 이미지형 설명 40→54, 설명형 항목 30→42·최대 4개. 브랜드 묶음 이미지형 설명 40/20→46/24, 항목 32/16→34/17. `calibrate --check` 기본 전부 통과, 브랜드는 기존부터 있던 `question` 표지 '긴 단어' 넘침만 남음(원래 기준에서도 실패).
+- 인물 사진: 입력 이미지 용도에 `인물` 추가. check는 경고, validate는 3~4장(표지·마무리 제외)·사용 가능 '가능'이 아니면 `SCHEMA_ERROR`. publish-check에 '인물 사진 사용권' 경고. Skill 3단계에 인물 사진 사용 조건·추천/보증 문구 금지 추가.
+- GPT 5장(`office-3`·`office-4`): 제품 사진이 없을 때 얼굴 없는 손·피부 일부 장면 허용. 얼굴·알아볼 수 있는 사람·연예인 닮은꼴·의료 연출은 금지 유지. 브랜드 `ai-bg`는 그대로(사람 금지).
+- 검증: `npm test` 305개 중 303 통과·실패 0·건너뜀 2. 스키마 항목 최대 4개·웹 데이터 예시 비율·테스트 기대값을 새 기준에 맞춤. 임시 제품으로 check·validate·publish-check 인물 규칙 확인. 미검증: 실제 GPT 생성·실제 제품 출력, `test:render`·`test:web`.
+- 규칙 버전: 글자 수·Skill 변경은 결과에 영향 → `config/skill-version.json` 올릴지 사람이 결정.
+- 다음 행동: ① 사용자 확인 후 이슈·커밋·PR ② 연예인 참고 사진 받으면 사용권 근거와 함께 `인물`로 입력해 실제 출력 확인 ③ `test:render`·`test:web` 실행
+
+## 이전 작업 — 스킨케어 공동 보완 · 후기 리뉴얼 검증 (Codex, 2026-12-02)
 
 - 이슈·PR: [#150](https://github.com/lgdl24/Cardnews-automation/issues/150) · [PR #151](https://github.com/lgdl24/Cardnews-automation/pull/151). 작업 폴더 `C:\Users\LG\cardnews-renewal`, 브랜치 `feat/150-review-renewal`, 기준 `515334a` 이후 보완. 사용자가 제안한 6개 보완 작업을 순서대로 반영하도록 지시했고, **현재까지 변경의 커밋·push·기존 PR 갱신을 승인**했어요. main 병합은 하지 않아요.
 - 범위: 고정 담당 구분 없이 공동 개발. 스킨케어만, 후기는 기존 제품 리뉴얼 제안서까지만. Glowif는 삭제 상태 유지. TOP10은 WebSearch만, 후기는 사람이 준 캡처만 읽어요. 올리브영 직접 수집·얼타·틱톡샵·네이버 블로그는 쓰지 않아요. [공동 작업 목록](work-plan.md), [기능 안내](review-renewal.md).
