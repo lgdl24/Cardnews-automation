@@ -1,0 +1,54 @@
+<!-- 3~4장 인물 배치(설명형): 인물 누끼가 오른쪽을 크게 차지하고 왼쪽·아래로 바탕에 번지듯 사라짐. 글은 왼쪽 칸.
+     참고: 화장품 상세페이지형 모델 컷 (인물 크게 + 부드러운 번짐 + 옅은 큰 글자 배경). 글이 넘치면 출력이 일반 카드로 되돌림 -->
+<style>
+  .card--person { padding: 88px 96px; background:
+    radial-gradient(ellipse 70% 80% at 78% 30%, color-mix(in srgb, var(--color-accent) 70%, var(--color-bg)) 0%, var(--color-bg) 70%); }
+  .person__ghost {
+    position: absolute; left: 60px; top: 120px; z-index: 0;
+    font-family: var(--font-serif, var(--font-family)), serif;
+    font-size: 210px; font-weight: 800; line-height: 0.9; letter-spacing: -0.02em;
+    color: color-mix(in srgb, var(--color-primary) 5%, transparent);
+    white-space: nowrap; pointer-events: none;
+  }
+  .person__photo {
+    position: absolute; right: -40px; bottom: 0; z-index: 1;
+    height: 96%; max-width: 56%;
+    object-fit: contain; object-position: right bottom;
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 22%), linear-gradient(to top, transparent 0%, #000 26%);
+    -webkit-mask-composite: source-in; mask-composite: intersect;
+    mask-image: linear-gradient(to right, transparent 0%, #000 22%), linear-gradient(to top, transparent 0%, #000 26%);
+  }
+  .person__glow {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 34%; z-index: 2;
+    background: linear-gradient(to top, var(--color-bg) 8%, transparent);
+  }
+  .person__body { position: relative; z-index: 3; width: 430px; height: 100%; display: flex; flex-direction: column; }
+  .person__label {
+    align-self: flex-start; font-size: 24px; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--color-primary); padding-bottom: 10px; border-bottom: 2px solid var(--color-primary);
+  }
+  .person__title {
+    margin-top: 36px; font-size: 56px; font-weight: 800; line-height: 1.22; letter-spacing: -0.03em;
+    max-height: 206px; white-space: pre-line;
+  }
+  .person__list { list-style: none; margin-top: auto; display: flex; flex-direction: column; gap: 22px; counter-reset: item; }
+  .person__list .desc__item { display: flex; gap: 18px; align-items: baseline; counter-increment: item; }
+  .person__list .desc__item::before {
+    content: counter(item, decimal-leading-zero); flex: none; font-size: 22px; font-weight: 800; color: var(--color-primary);
+  }
+  .person__list .desc__text { min-width: 0; flex: 1; font-size: 30px; font-weight: 600; line-height: 1.42; max-height: 128px; white-space: pre-line; }
+  .person__footer { margin-top: 34px; font-size: 22px; font-weight: 600; color: var(--color-muted); }
+  .person__pager { position: absolute; right: 96px; top: 88px; z-index: 3; font-size: 24px; font-weight: 700; color: var(--color-muted); }
+</style>
+<div class="card card--person">
+  <div class="person__ghost" data-decor aria-hidden="true">{{product}}</div>
+  <img class="person__photo" data-person src="{{person}}" alt="">
+  <div class="person__glow" aria-hidden="true"></div>
+  <span class="person__pager">{{page}} / {{total}}</span>
+  <div class="person__body">
+    <span class="person__label">{{sectionLabel}}</span>
+    <h2 class="person__title" data-fit>{{title}}</h2>
+    <ol class="person__list">{{items}}</ol>
+    <footer class="person__footer">{{product}}</footer>
+  </div>
+</div>

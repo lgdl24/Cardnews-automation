@@ -69,19 +69,3 @@ body {
 [data-fit] { overflow: hidden; text-wrap: balance; }   /* 자동 줄바꿈 때 마지막 줄에 한 단어만 남지 않게 줄 길이를 고르게 */
 [data-fit]:empty { display: none; }
 
-/* 3~4장 인물 사진(people/, 누끼 PNG): 오른쪽 아래. 겹치면 출력이 m·s로 줄이거나 뺌 */
-.card-person {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  height: 58%;
-  max-width: 44%;
-  object-fit: contain;
-  object-position: right bottom;
-  pointer-events: none;
-  z-index: 1;
-}
-.card-person[data-size="m"] { height: 46%; max-width: 36%; }
-.card-person[data-size="s"] { height: 34%; max-width: 28%; }
-.card-person[data-size="xs"] { height: 30%; max-width: 30%; }
-.card-person[data-side="left"] { right: auto; left: 0; object-position: left bottom; }
