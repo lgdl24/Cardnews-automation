@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 const aiCards = require('./ai-cards');
 const review = require('./review-renewal');
+const people = require('./people');
 const brand = require('./brand');
 const { extractInput } = require('./extract-input');
 const { officePreviewPath, officePreviewOf } = require('./office-preview');
@@ -138,7 +139,11 @@ function createStudio({
   igSchedule = process.env.CARDNEWS_IG_SCHEDULE !== 'off',
   // KT 자동 배포 상태 파일(#120, ops/kt/deploy/cardnews-deploy.sh가 씀). 없으면 화면에 배포 정보를 안 보여줘요
   deployStatusFile = process.env.CARDNEWS_DEPLOY_STATUS_FILE || null,
+  // 3~4장 인물 사진 폴더: 저장소의 people/이 있으면 그곳, 없으면 제품 폴더 옆 .people (배포 서버는 앱 폴더가 읽기 전용)
+  peopleDir = process.env.CARDNEWS_PEOPLE_DIR || (fs.existsSync(path.join(root, 'people')) ? path.join(root, 'people') : path.join(productsDir, '.people')),
 } = {}) {
+  // 웹 모드 작업은 따로 만든 작업 폴더에서 출력해서, 인물 사진 위치를 환경 변수로 넘겨야 3~4장에 사진이 들어가요
+  process.env.CARDNEWS_PEOPLE_DIR = peopleDir; // 작업 폴더에서 도는 claude -p·출력도 같은 인물 사진을 쓰게
   precheckFn = precheckFn || igDeps.precheckIn(root, productsDir);
   const productDir = (id) => path.join(productsDir, id);
   const logFile = (id) => path.join(productDir(id), 'log.jsonl');
@@ -1126,6 +1131,39 @@ function createStudio({
         }
         if (method === 'POST' && parts[3] === 'analyze' && parts.length === 4) return send(res, 202, startReviewAnalyze(parts[2]));
       }
+    }
+    // 3~4장 인물 사진 관리 (작업실에서 올리기·사용 가능 상태·지우기)
+    if (parts[0] === 'people') {
+      const wrap = (fn) => {
+        try {
+          return fn();
+        } catch (e) {
+          if (e.status) throw new HttpError(e.status, e.message);
+          throw e;
+        }
+      };
+      if (method === 'GET' && parts.length === 1) return send(res, 200, { people: people.listAll(peopleDir), usages: people.USAGES, cards: people.PERSON_CARDS });
+      if (method === 'GET' && parts[1] === 'files' && parts.length === 3) {
+        const full = wrap(() => people.requireFile(peopleDir, parts[2]));
+        res.statusCode = 200;
+        res.setHeader('Content-Type', /\.png$/i.test(full) ? 'image/png' : /\.webp$/i.test(full) ? 'image/webp' : 'image/jpeg');
+        res.setHeader('Cache-Control', 'no-store');
+        return fs.createReadStream(full).pipe(res);
+      }
+      if (method === 'POST' && parts.length === 1) {
+        const body = (await readBody(req)) || {};
+        return send(res, 201, { person: wrap(() => people.savePerson({ name: body.name, data: body.data, usage: body.usage || '가능', source: body.source }, peopleDir)), people: people.listAll(peopleDir) });
+      }
+      if (method === 'PUT' && parts.length === 2) {
+        const body = (await readBody(req)) || {};
+        wrap(() => people.setUsage(parts[1], body.usage, peopleDir));
+        return send(res, 200, { people: people.listAll(peopleDir) });
+      }
+      if (method === 'DELETE' && parts.length === 2) {
+        wrap(() => people.removePerson(parts[1], peopleDir));
+        return send(res, 200, { people: people.listAll(peopleDir) });
+      }
+      throw new HttpError(404, '없는 API예요');
     }
     if (method === 'GET' && parts[0] === 'products' && parts.length === 1) {
       const list = listIds().map(productSummary).sort((a, b) => b.updated_at.localeCompare(a.updated_at));

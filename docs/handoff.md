@@ -2,7 +2,18 @@
 
 프로젝트 개발을 교대할 때 실제 파일·Git 상태와 함께 확인한다. 운영 규칙은 [project-context.md](project-context.md), 카드 제작 상태·승인은 해당 제품 데이터와 제작 로그가 기준이다.
 
-## 현재 작업 — 카드 글자 수·3~4장 사람 연출 (Claude, 2026-12-03)
+## 현재 작업 — KT 인물 사진 관리와 3·4장 배치 보완 #154 (Codex, 2026-12-05)
+
+- 목표: 로컬의 인물 사진 관리·배치 보완을 검증하고 커밋·push·main 대상 PR로 올려요. 사용자가 변경 목록을 확인하고 등록을 승인했어요. main 병합과 KT 서버 변경은 이번 작업에 포함하지 않아요.
+- 이슈 [#154](https://github.com/lgdl24/Cardnews-automation/issues/154), 브랜치 `feat/154-people-upload`, 작업 폴더 `C:\Users\LG\cardnews-renewal`, 기준 `7635654`(PR #153 병합, 원격 CI #60 성공). 기존 `feat/people-upload`의 미커밋 변경을 보존해 이어받았어요. PR #151·#153은 이미 main에 들어갔어요.
+- 구현: 작업실 `/studio/people`에서 업로드·목록·사용 상태 변경·삭제, API `/api/studio/people`. 사진은 `CARDNEWS_PEOPLE_DIR` → 앱 `people/` → 제품 폴더 `.people` 순서로 정해요. 작업실은 제작 프로세스에도 같은 사진 경로를 넘겨요. KT 기본 경로는 `/var/lib/cardnews/products/.people`이고 사진·사용 기록은 Git 제외예요.
+- 배치: 인물을 오른쪽에 선명하게 놓고 왼쪽·아래 경계를 카드 바탕과 섞어요. 잘린 원본 경계와 과도한 확대를 줄이고, 한 장만 다시 출력할 때도 전체 카드 기준으로 사진을 골라요. 글자 넘침 때 일반 배치로 되돌리는 기존 처리는 유지해요.
+- 검증: `npm test` 313개 중 311 통과·실패 0·Windows 그룹 권한 2개 건너뜀. 웹 타입 검사·빌드와 `test:render` 20개(글자 수 측정 포함) 통과. `test:web`의 기존 43개 통과, 새 인물 관리 검사는 메뉴 선택 범위를 수정한 뒤 단독 재실행 통과. 업로드·사용 상태·실패 뒤 목록 보존·삭제, 375~1440px 밝게/어둡게, 한 장 재출력 시 사진 선택과 다른 카드 보존을 확인했어요. 실제 사진 대신 공개 시험 PNG와 직접 만든 도형 이미지만 사용했어요. PR CI에서 화면 44개를 함께 다시 확인해요.
+- 규칙 버전: 이번 PR은 UI·API·출력 배치 보완이며 `CLAUDE.md`·Skill·`config/` 기준을 바꾸지 않아 현재 v2를 유지해요. 이전 #152의 기준 변경에 대한 버전 논의는 이번 작업에서 대신 결정하지 않아요.
+- 서버 후속: 관리자 병합·CI·자동 배포 이후 사진과 사용 상태를 이관하고 쓰기 권한·3~4장 출력을 확인해요. 기존 카드 PNG는 재출력 전까지 그대로예요. Caddy·systemd 추가 수정은 없어요. 절차는 [KT 운영 안내](kt-studio-deployment.md#인물-사진-관리-154)에 적었어요.
+- 다음 행동: 커밋·push·main 대상 PR과 원격 CI 확인 → 관리자 리뷰·병합 → KT 사진 이관·권한·출력 확인. 노션 트래커는 12-05 연결 계정에서 `object_not_found`로 접근되지 않아 갱신하지 못했어요. 접근 복구 뒤 #154의 PR·검증 결과를 옮겨야 해요. 실제 KT 권한·사진 이관·실제 게시·예약은 검증하지 않았어요.
+
+## 이전 작업 — 카드 글자 수·3~4장 사람 연출 #152 (Claude, 2026-12-03, PR #153 병합)
 
 - 이슈 [#152](https://github.com/lgdl24/Cardnews-automation/issues/152). 작업 폴더 `C:\Users\LG\cardnews-renewal`, 브랜치 `feat/152-card-design-upgrade`, 기준 `afa465a`(PR #151 위, #151은 12-03 병합 → PR #153 기준을 main으로 바꿈). 커밋·push 전 사용자 확인 필요.
 - 배경: 12-02 멘토 피드백 — 글자 더 많아도 됨, 3~4장에 사람(연예인) 연출. 사용자가 '핀터레스트급 GPT 디자인'은 이번 범위에서 뺐고, 연예인 참고 사진은 나중에 직접 준다고 함.
@@ -10,7 +21,7 @@
 - 인물 사진: 입력 이미지 용도에 `인물` 추가. check는 경고, validate는 3~4장(표지·마무리 제외)·사용 가능 '가능'이 아니면 `SCHEMA_ERROR`. publish-check에 '인물 사진 사용권' 경고. Skill 3단계에 인물 사진 사용 조건·추천/보증 문구 금지 추가.
 - GPT 5장(`office-3`·`office-4`): 제품 사진이 없을 때 얼굴 없는 손·피부 일부 장면 허용. 얼굴·알아볼 수 있는 사람·연예인 닮은꼴·의료 연출은 금지 유지. 브랜드 `ai-bg`는 그대로(사람 금지).
 - 검증: `npm test` 305개 중 303 통과·실패 0·건너뜀 2. 스키마 항목 최대 4개·웹 데이터 예시 비율·테스트 기대값을 새 기준에 맞춤. 임시 제품으로 check·validate·publish-check 인물 규칙 확인. 미검증: 실제 GPT 생성·실제 제품 출력, `test:render`·`test:web`.
-- 3~4장 인물 사진 묶음(12-03 추가): 저장소 밖 `people/` 폴더(.gitignore)의 누끼 사진 중 카드 색과 색상이 가까운 3장에서 제품마다 고정으로 1장씩 골라(`scripts/lib/people.js`) 3·4번 카드를 인물 전용 배치(`templates/person/description.html`·`image.html`)로 출력해요. 인물을 카드 배경으로 크게 깔고 카드 색 톤을 입혀 어우러지게 하며, 글은 그 위 왼쪽에 올라가요(왼쪽은 바탕색 번짐으로 읽기 쉽게). 사진마다 실제 인물 영역을 재서(`personFrame`) 인물 가운데를 오른쪽에 맞추고 가장자리를 흐려요. 글이 넘치거나 겹치면 그 카드만 원래 배치로 되돌려요(출력 보고서 `person`). 사용권은 `people/people.json`의 `usage`·`source`. '가능'이 아니면 publish-check가 `person_pool` 실패로 게시를 막아요. 시험은 `CARDNEWS_PEOPLE_DIR`로 묶음을 꺼요. 사용자 제공 사진 6장(12-03)은 졸업 프로젝트용으로 '가능'(사용자 결정). `people/`은 저장소 밖이라 KT 배포 웹에는 따로 넣어야 해요.
+- 3~4장 인물 사진 묶음(12-03 추가): 저장소 밖 `people/` 폴더(.gitignore)의 누끼 사진 중 카드 색과 색상이 가까운 3장에서 제품마다 고정으로 1장씩 골라(`scripts/lib/people.js`) 3·4번 카드를 인물 전용 배치(`templates/person/description.html`·`image.html`)로 출력해요. 12-05에 배치를 바꿨어요: 전에는 인물을 카드 배경으로 깔고 타원으로 번지게 했는데 유령처럼 떠 보이고 흐려서 인위적이었어요. 지금은 인물을 오른쪽에 선명하게 세우고, 칸 테두리 없이 뒤에 카드 색 빛을 번지게 해서 인물 왼쪽·아래가 카드 바탕으로 사라져요(글은 왼쪽). 사진마다 실제 인물 영역을 재서(`personFrame`) 오른쪽 486px 가운데·바닥에 맞추고, 원본에서 잘린 오른쪽은 카드 밖으로 밀고 잘린 왼쪽(글 쪽)은 인물 폭 45%에 걸쳐 흐려요. 원본이 작아(약 450×600) 2.3배 넘게 키우지 않아요. 누끼 테두리는 윤곽을 1px 깎고 흐려(SVG 필터) 흰 바탕 찌꺼기와 계단진 선을 줄여요. 머리카락 사이로 흰 바탕이 남은 사진(01, 초록 옷)은 로컬 `people.json`에서 '불가'로 뺐어요. 한 장만 다시 출력해도 3·4번이 같은 사진이 되지 않게 전체 카드 기준으로 골라요. 글이 넘치거나 겹치면 그 카드만 원래 배치로 되돌려요(출력 보고서 `person`). 사용권은 `people/people.json`의 `usage`·`source`. '가능'이 아니면 publish-check가 `person_pool` 실패로 게시를 막아요. 시험은 `CARDNEWS_PEOPLE_DIR`로 묶음을 꺼요. 사용자 제공 사진 6장(12-03)은 졸업 프로젝트용으로 '가능'(사용자 결정). 사진 폴더는 저장소의 `people/`이 있으면 그곳, 없으면 `products/.people`(KT는 `/var/lib/cardnews/products/.people`, 앱 폴더가 읽기 전용이라). 작업실 `/studio/people`(인물 사진 화면)에서 올리기·사용 상태 바꾸기·지우기를 해서 KT에도 SSH 없이 넣어요(12-05). 작업실이 `CARDNEWS_PEOPLE_DIR`를 정해 두어 웹 모드·오피스 작업(따로 만든 작업 폴더)에서도 3~4장에 사진이 들어가요(전에는 작업 폴더에 `people/`이 없어 빠졌음).
 - 규칙 버전: 글자 수·Skill 변경은 결과에 영향 → `config/skill-version.json` 올릴지 사람이 결정.
 - 다음 행동: ① 사용자 확인 후 이슈·커밋·PR ② 연예인 참고 사진 받으면 사용권 근거와 함께 `인물`로 입력해 실제 출력 확인 ③ `test:render`·`test:web` 실행
 
@@ -74,6 +85,7 @@
 
 | 날짜 | 도구 | 이슈·브랜치 | 바뀐 점 |
 |---|---|---|---|
+| 2026-12-05 | Codex | #154 · `feat/154-people-upload` | 작업실 인물 사진 관리와 배포 밖 `.people` 저장 경로, 제작 프로세스 사진 경로 연결. 3·4장 선명한 인물 배치와 부분 재출력 사진 선택 보완. 사진·사용 기록은 Git 제외. |
 | 2026-12-02 | Codex | #150 · PR #151 | 후기 경험·근거·중복 집계와 재시도 보완, 분석 뒤 조회 재개 오류 수정. 실제 캡처 3장·6건 분석/제안서/삭제 검증. 스킨케어 평가 묶음·공동 개발 문서·Windows 검사 정비. |
 | 2026-12-02 | Claude | `feat/150-review-renewal` · #150 | **Glowif 삭제 → 후기 리뉴얼 제안 · 스킨케어 제품군**: `/glowif`·`npm run glowif`·`scripts/glowif.js`·`lib/glowif-*`·Glowif 전용 검증·GPT 5장 게이트·KT 타이머 없음. 새 `/review`(작업실 메뉴 "후기 리뉴얼 제안"), API `/api/studio/review`, `scripts/lib/review-renewal.js`. TOP10은 Claude Code WebSearch만, 후기는 사람이 올린 정렬별 캡처만 읽음(올리브영 직접 수집 금지). 잠금 `products/.review-renewal.lock` |
 | 2026-12-01 | Codex | #148 · `fix/148-office-glb` | 배포 웹에서 오피스 GLB 모델 파일을 제공해 3D가 2D로 넘어가는 오류를 고쳤어요. |
@@ -83,7 +95,6 @@
 | 2026-11-24 | Claude | #138 · `fix/138-ig-media-group` | **KT 인스타 게시 이미지 403**: `ig-fixed-media.js`가 `fs.copyFile`로 JPEG를 공개 폴더(`ig-media`, cardnews-media)에 복사하면 제품 폴더 그룹(cardnews-data)이 따라와 웹 게이트웨이가 못 읽음 → "고정 공개 주소에서 게시 이미지를 읽지 못했어요". 새 파일로 쓰고 `inheritGroup`으로 폴더 그룹을 따르게 함 |
 | 2026-11-24 | Claude | #136 · `fix/136-export-publish-perms` | **KT 내보내기·인스타 게시**: ① 웹 데이터 `project.schema.json`의 template이 기본 템플릿만 받아 브랜드 무드 `question`(#114) 카드가 있으면 "스키마 검사 실패" → 디자인 묶음 전용 템플릿 허용·이름표 추가, `templates.json`과 어긋나면 테스트 실패. ② Node `copyFileSync`·`cpSync`·`renameSync`가 임시 폴더(cardnews-web) 그룹을 가져와 제품 폴더 그룹 상속(cardnews-data)이 무시 → 게시 서비스가 `cards.json`을 못 읽어 "카드 데이터가 없어요". `common.inheritGroup`으로 작업 반영·AI 카드·AI 배경·Glowif 뒤 폴더 그룹으로 맞춤. 서버 기존 파일은 `chgrp -R cardnews-data`로 바로잡음 |
 | 2026-11-24 | Claude | #134 · `fix/134-render-cutout` | **최종 카드 제품 사진 누끼**: 누끼를 AI 배경 요청에만 써서 흰 배경 사진이 카드에 흰 사각형째로 얹혔음. `render.js`가 투명하지 않은 제품 사진의 누끼를 `output/cutout/<파일>_png.png`로 만들어 카드에 씀(원본보다 새로우면 재사용, 이미 투명하면 원본). 원본 `images/`는 그대로 |
-| 2026-11-24 | Claude | #132 · `fix/132-nfd-filenames` | **Mac 한글 파일 이름**: Mac은 파일 이름을 자모를 푼 NFD로 넘겨 `가-힣` 검사에 걸렸음(자료로 채우기 거절, 제품 사진 이름이 `image.png`로 바뀜). 브라우저(`ProductFormPage` 파일 이름 정리·자료 이름)와 서버(`extract-input` 자료 이름·`studio-api` 이미지 이름) 모두 `normalize('NFC')` 뒤 검사 |
 
 ## 현재 작업 — Glowif 공개 후기 검색 #142 (Codex, 2026-12-01)
 
