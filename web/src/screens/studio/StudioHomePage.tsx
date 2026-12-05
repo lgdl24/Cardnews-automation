@@ -48,7 +48,10 @@ function StudioHome() {
           <h1 className="page-title">제작 작업실</h1>
           <p className="page-desc">자료를 넣고, 구성안과 카드를 검토해 승인하세요. 사람이 승인하기 전에는 다음 단계로 넘어가지 않아요.</p>
         </div>
-        <Link to="/studio/new" className="btn btn-primary"><Icon name="plus" size={18} /> 새 제작</Link>
+        <div className="page-heading-actions">
+          <Link to="/studio/people" className="btn"><Icon name="image" size={18} /> 인물 사진</Link>
+          <Link to="/studio/new" className="btn btn-primary"><Icon name="plus" size={18} /> 새 제작</Link>
+        </div>
       </div>
       {status && <ClaudeStatus info={status.claude} />}
 

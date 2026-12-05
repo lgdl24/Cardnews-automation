@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const path = require('path');
 const { makeWorkspace } = require('./helpers');
 
 // PNG 헤더(IHDR)에서 가로·세로 읽기
@@ -46,6 +47,40 @@ test('예시 제품 5장을 1080×1080 PNG로 출력하고 레이아웃 점검�
     assert.equal(one.status, 0, one.stdout + one.stderr);
     assert.equal(fs.statSync(ws.file('output', 'png', 'card-01.png')).mtimeMs, before);
     assert.ok(fs.existsSync(ws.file('output', 'render-report-card-03.json')));
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test('인물 사진: 한 장을 다시 출력해도 전체 출력 때 고른 3·4번 사진이 유지된다', (t) => {
+  const ws = makeWorkspace();
+  try {
+    const peopleDir = path.join(ws.dir, '.people');
+    fs.mkdirSync(peopleDir);
+    // 실제 인물 대신 팀이 만든 사각형 PNG로 선택과 출력 연결만 검사한다.
+    const picture = opaquePng(400, 600, { x: 100, y: 40, w: 220, h: 550 });
+    // 네 장이면 3번이 고른 사진을 빼는지에 따라 4번의 선택이 달라져 회귀를 잡을 수 있다.
+    for (const file of ['a.png', 'b.png', 'c.png', 'd.png']) fs.writeFileSync(path.join(peopleDir, file), picture);
+    fs.writeFileSync(path.join(peopleDir, 'people.json'), JSON.stringify(['a.png', 'b.png', 'c.png', 'd.png'].map((file) => ({ file, usage: '가능', source: '직접 만든 시험 이미지' }))));
+    ws.editCards((d) => {
+      d.cards[2].copy = { title: '가볍게', items: ['매일 사용'] };
+      d.cards[3].copy = { title: '촉촉하게', items: ['간편한 사용'] };
+    });
+    const env = { CARDNEWS_PEOPLE_DIR: peopleDir };
+    const full = ws.run('render.js', [], env);
+    if (full.status !== 0 && NO_BROWSER.test(full.stderr)) { t.skip('Chromium이 없어 건너뜀'); return; }
+    assert.equal(full.status, 0, full.stdout + full.stderr);
+    const report = JSON.parse(fs.readFileSync(ws.file('output', 'render-report.json'), 'utf8'));
+    const third = report.results.find((r) => r.no === 3).person;
+    const fourth = report.results.find((r) => r.no === 4).person;
+    assert.ok(third?.file && fourth?.file, '3·4번 카드에 인물 배치가 실제 적용됨');
+    assert.notEqual(third.file, fourth.file);
+    const thirdBefore = fs.readFileSync(ws.file('output', 'png', 'card-03.png'));
+    const one = ws.run('render.js', ['--card', '4'], env);
+    assert.equal(one.status, 0, one.stdout + one.stderr);
+    const again = JSON.parse(fs.readFileSync(ws.file('output', 'render-report-card-04.json'), 'utf8'));
+    assert.equal(again.results[0].person.file, fourth.file);
+    assert.deepEqual(fs.readFileSync(ws.file('output', 'png', 'card-03.png')), thirdBefore, '재출력하지 않은 3번은 보존');
   } finally {
     ws.cleanup();
   }

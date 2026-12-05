@@ -39,6 +39,7 @@ async function startServer({ sparsePdf = false, ...studioOptions } = {}) {
     reportsDir: path.join(dir, 'reports'),
     exportConfigFile,
     webIndexFile: path.join(dir, 'web', 'index.json'),
+    peopleDir: path.join(dir, 'people'), // 저장소의 people/을 건드리지 않게
     aiAuto: false, // AI 디자인 카드 자동 생성은 tests/ai-card.test.js에서 따로 봄
     exportFn: (id) => {
       exported.push(id);
@@ -93,7 +94,7 @@ async function startServer({ sparsePdf = false, ...studioOptions } = {}) {
     server.close();
     fs.rmSync(dir, { recursive: true, force: true });
   };
-  return { call, waitJob, waitIdle, close, rawStatus, productsDir, exportConfigFile, exported };
+  return { call, waitJob, waitIdle, close, rawStatus, productsDir, exportConfigFile, exported, peopleDir: path.join(dir, 'people') };
 }
 
 // toneup 입력을 웹 폼 값으로
@@ -461,6 +462,51 @@ test('대기열: 한 제품 작업 중에 다른 제품 작업을 누르면 차�
     assert.ok(started.length === 1 && rev[0].ts <= started[0].ts, '수정 요청 기록 → 작업 시작 순서');
   } finally {
     delete process.env.FAKE_CLAUDE_DELAY_MS;
+    s.close();
+  }
+});
+
+test('인물 사진: 작업실에서 올리고, 사용 상태를 바꾸고, 지워요 (배포 서버에 SSH 없이 넣기)', async () => {
+  const s = await startServer();
+  try {
+    const png = fs.readFileSync(path.join(PNG_DIR, fs.readdirSync(PNG_DIR).find((f) => f.endsWith('.png'))));
+    assert.deepEqual((await s.call('GET', '/people')).body.people, []);
+    assert.equal(process.env.CARDNEWS_PEOPLE_DIR, s.peopleDir, '작업 폴더의 claude -p·출력도 같은 폴더를 써요');
+
+    const up = await s.call('POST', '/people', { name: '모델 사진 1.png', data: `data:image/png;base64,${png.toString('base64')}` });
+    assert.equal(up.status, 201);
+    assert.equal(up.body.person.file, '모델-사진-1.png', '공백·특수문자는 -로');
+    assert.equal(up.body.person.usage, '가능');
+    assert.match(up.body.person.source, /작업실에서 올림/);
+    const again = await s.call('POST', '/people', { name: '모델 사진 1.png', data: png.toString('base64') });
+    assert.equal(again.body.person.file, '모델-사진-1-2.png', '같은 이름은 덮어쓰지 않아요');
+
+    const img = await s.call('GET', '/people/files/' + encodeURIComponent('모델-사진-1.png'));
+    assert.equal(img.status, 200);
+    assert.equal(Buffer.from(img.body).length, png.length);
+
+    const put = await s.call('PUT', '/people/' + encodeURIComponent('모델-사진-1-2.png'), { usage: '불가' });
+    assert.equal(put.status, 200);
+    assert.equal(put.body.people.find((p) => p.file === '모델-사진-1-2.png').usage, '불가');
+    assert.equal((await s.call('PUT', '/people/' + encodeURIComponent('모델-사진-1.png'), { usage: '아무거나' })).status, 400);
+    const { listPeople } = require('../scripts/lib/people');
+    assert.deepEqual(listPeople(s.peopleDir).map((p) => p.file), ['모델-사진-1.png'], "'불가'는 카드에 쓰지 않아요");
+
+    const del = await s.call('DELETE', '/people/' + encodeURIComponent('모델-사진-1-2.png'));
+    assert.equal(del.status, 200);
+    assert.deepEqual(del.body.people.map((p) => p.file), ['모델-사진-1.png']);
+    assert.ok(!fs.existsSync(path.join(s.peopleDir, '모델-사진-1-2.png')));
+    const manifest = JSON.parse(fs.readFileSync(path.join(s.peopleDir, 'people.json'), 'utf8'));
+    assert.deepEqual(manifest.map((m) => m.file), ['모델-사진-1.png'], '목록에서도 빠져요');
+
+    // 보안: 그림이 아닌 파일·경로 넘기기·헤더 없는 쓰기는 거부
+    assert.equal((await s.call('POST', '/people', { name: 'x.png', data: Buffer.from('<svg onload=alert(1)>').toString('base64') })).status, 400);
+    assert.equal((await s.call('POST', '/people', { name: 'x.png', data: '' })).status, 400);
+    assert.equal((await s.call('DELETE', '/people/' + encodeURIComponent('../products.png'))).status, 404);
+    assert.equal((await s.call('GET', '/people/files/' + encodeURIComponent('../people.json'))).status, 404);
+    assert.equal((await s.call('DELETE', '/people/' + encodeURIComponent('모델-사진-1.png'), null, { 'x-studio': '' })).status, 403);
+    assert.ok(fs.existsSync(path.join(s.peopleDir, '모델-사진-1.png')));
+  } finally {
     s.close();
   }
 });
