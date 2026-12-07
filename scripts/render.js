@@ -228,7 +228,7 @@ async function main() {
     try {
       const pool = await withColors(colorPage, people);
       personPool = pool;
-      personPicks = pickPeople({ pool, color: cardTheme.color, productId: id, cardNos: personTargets.map((c) => c.no) });
+      personPicks = pickPeople({ pool, color: cardTheme.color, productId: id, cardNos: data.cards.filter((c) => PERSON_CARDS.includes(c.no) && c.template !== 'cover').map((c) => c.no) }); // 한 장만 다시 출력해도 3·4번이 같은 사진이 되지 않게 전체 기준으로 골라요
     } finally { await colorPage.close(); }
     const unsure = [...new Set(personPicks.values())].filter((f) => people.find((p) => p.file === f)?.usage !== '가능');
     console.log(`인물 사진: ${[...personPicks].map(([no, f]) => `${no}번 ${f}`).join(' · ')}${unsure.length ? ' (사용권 확인 중 — 게시 점검에서 막혀요)' : ''}`);

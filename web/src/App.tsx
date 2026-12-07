@@ -8,6 +8,7 @@
 //   V4 /compare?a=<id>&b=<id>    버전 비교 (이용석, 권장)
 //   S1 /studio                   작업실 — 웹 모드, npm run studio로 켰을 때만 (이규동)
 //   S2 /studio/new · /:id/edit   새 제작 · 입력 고치기 (이규동)
+//   S4 /studio/people            3~4장 인물 사진 관리
 //   S3 /studio/:id               제작 진행: 승인·수정 요청·내보내기 (이규동)
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { Layout } from './components/Layout';
@@ -24,6 +25,7 @@ import { RouteError } from './components/StateView';
 import { StudioHomePage } from './screens/studio/StudioHomePage';
 import { ProductFormPage } from './screens/studio/ProductFormPage';
 import { StudioProductPage } from './screens/studio/StudioProductPage';
+import { PeoplePage } from './screens/studio/PeoplePage';
 
 const router = createBrowserRouter(
   [
@@ -50,6 +52,7 @@ const router = createBrowserRouter(
             { path: 'studio', element: <StudioHomePage /> },
             { path: 'review', lazy: async () => ({ Component: (await import('./screens/review/ReviewRenewalPage')).ReviewRenewalPage }) },
             { path: 'studio/new', element: <ProductFormPage /> },
+            { path: 'studio/people', element: <PeoplePage /> },
             { path: 'studio/:id', element: <StudioProductPage /> },
             { path: 'studio/:id/edit', element: <ProductFormPage /> },
             { path: 'guide', element: <GuidePage /> },
