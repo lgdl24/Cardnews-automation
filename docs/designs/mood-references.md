@@ -28,7 +28,7 @@
 |---|---|
 | `id` | 영문 소문자·숫자·하이픈 |
 | `title` | 보드·작품 이름 |
-| `source` | `kind`(pinterest·behance·template-site·in-house), `url`(내부 참고, 없으면 null), `seen_at` |
+| `source` | `kind`(pinterest·behance·template-site·in-house·instagram), `url`(내부 참고, 없으면 null), `seen_at` |
 | `mood` | 분위기 단어 3~6개. 브랜드 페이지와 견줄 말 (예: 차분, 여백, 세리프, 발랄) |
 | `layout` · `type` | 배치와 글꼴 느낌 |
 | `color_usage` | 색을 쓰는 방식 (배경·글자·주색의 역할). 색 값은 예시일 뿐 |
@@ -36,7 +36,7 @@
 | `avoid` | 이 레퍼런스를 따라 할 때 피할 것 |
 | `in_repo` | 이미 옮긴 디자인 묶음 이름, 없으면 null |
 
-## 들어 있는 레퍼런스 (19개)
+## 들어 있는 레퍼런스 (21개)
 
 | id | 분위기 | 출처 |
 |---|---|---|
@@ -59,8 +59,11 @@
 | bold-question-grid | 대담·친근·그래픽·대화형 | 핀터레스트 |
 | chat-probs-solution | 공감·대화형·친근 | 핀터레스트 (chat 배치: 표지 말풍선) |
 | notification-reminder | 일상·리마인더·미니멀 | 핀터레스트 (notice 배치: 표지 알림 카드) |
+| white-bold-sans | 깨끗한·성분 중심·산세리프·흰 바탕 | 닥터멜락신 공식 인스타 |
+| texture-macro-sans | 성분 중심·제형·산세리프 | 닥터멜락신 공식 인스타 |
 
 핀터레스트 조사 노트(디자인 갈래, 첫 장 훅 형식): [beauty-cardnews-pinterest.md](../research/beauty-cardnews-pinterest.md)
+닥터멜락신 공식 인스타 관찰 노트(라인 색, 글자 구조, 카드 유형): [dr-melaxin-instagram.md](../research/dr-melaxin-instagram.md)
 
 ## 레퍼런스 추가하는 법
 
