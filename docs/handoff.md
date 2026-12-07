@@ -116,7 +116,7 @@
 
 | 날짜 | 도구 | 이슈·브랜치 | 바뀐 점 |
 |---|---|---|---|
-| 2026-12-07 | Codex | #156 · `feat/156-drmelaxin-mood` | 사용자 결정으로 외부 디자인 편집 연동 제거: 작업실 패널·전송/플러그인 API·설정·전용 CLI·플러그인·안내 삭제. 작업실 수정 요청과 PNG/ZIP 사용. 재검사 API·게시 25개, 작업실/전체 화면 26개·웹 빌드 통과. 기존 BCH 5장·승인 상태 보존. 로컬 미커밋. |
+| 2026-12-07 | Codex | #156 · [PR #158](https://github.com/lgdl24/Cardnews-automation/pull/158) | 사용자 승인 v3: 실무 기본 묶음·템플릿·GPT 무드/참고 신선도와 피그마 연동 제거를 GitHub에 반영. 실무 64조합의 사진 겹침·긴 문구 보완. v3 관련 44개·기존 출력 19개·실무 추가 1개·API/게시 재검사 25개·화면 26개·웹 빌드 통과. 기존 BCH·v2 기록 보존. 이규동 리뷰·KT 수정/연동 요청, 원격 CI·KT 상태는 PR·서버에서 확인. |
 | 2026-12-07 | Codex | #156 · `feat/156-drmelaxin-mood` | 클로드 로컬 실무 작업을 별도 보존해 이어받음. 실제 캐러셀·릴스 사진 무드 관찰, 기존 Claude→GPT 흐름의 재질·조명·장별 대비 지침과 참고 이미지 신선도 보완. 관련 검사 18개 통과. BCH 사진 라벨 5장·PPT 소구점 5장 실제 생성·시각 검토. 작업실 전체 흐름 이미지 잘림 표시 수정. 원본·근거·시안별 실행 기록은 별도 보존, 최종 사람 승인 전. |
 | 2026-12-02 | Codex | #150 · PR #151 | 후기 경험·근거·중복 집계와 재시도 보완, 분석 뒤 조회 재개 오류 수정. 실제 캡처 3장·6건 분석/제안서/삭제 검증. 스킨케어 평가 묶음·공동 개발 문서·Windows 검사 정비. |
 | 2026-12-02 | Claude | `feat/150-review-renewal` · #150 | **Glowif 삭제 → 후기 리뉴얼 제안 · 스킨케어 제품군**: `/glowif`·`npm run glowif`·`scripts/glowif.js`·`lib/glowif-*`·Glowif 전용 검증·GPT 5장 게이트·KT 타이머 없음. 새 `/review`(작업실 메뉴 "후기 리뉴얼 제안"), API `/api/studio/review`, `scripts/lib/review-renewal.js`. TOP10은 Claude Code WebSearch만, 후기는 사람이 올린 정렬별 캡처만 읽음(올리브영 직접 수집 금지). 잠금 `products/.review-renewal.lock` |
