@@ -1,0 +1,47 @@
+<style>
+/* 닥터멜락신 실무 · 설명형 (성분 목록·Step): 위 왼쪽 굵은 제목(둘째 줄 포인트 색),
+   한쪽은 둥근 크림 텍스처 면(제형 사진이 있으면 그 사진, 카드 사진이 있으면 그 위에 제품),
+   다른 쪽은 항목 — 네모 아이콘(사용법은 STEP N) + 굵은 첫 줄(이름) + 회색 둘째 줄(설명), 가는 구분선. 사용법은 면이 오른쪽 */
+.card.mx-desc { --mx-tint: color-mix(in srgb, var(--color-primary) 32%, #FFFFFF); padding:0; background:linear-gradient(180deg,#FFFFFF 58%, color-mix(in srgb, var(--color-primary) 14%, #FFFFFF) 100%); color:#111111; }
+.mx-desc .pager { position:absolute; right:64px; top:52px; font-size:22px; font-weight:600; color:#A3A3A3; }
+.mx-desc__label { position:absolute; left:72px; top:70px; font-size:24px; font-weight:800; letter-spacing:.06em; color:var(--color-primary); }
+.mx-desc__title { position:absolute; left:72px; top:118px; width:900px; font-size:64px; font-weight:900; line-height:1.2; letter-spacing:-0.02em; max-height:168px; color:var(--color-primary); }
+.mx-desc__title::first-line { color:#111111; }
+.mx-desc__tile { position:absolute; left:72px; top:320px; width:400px; bottom:72px; border-radius:24px; overflow:hidden; background:var(--mx-tint); box-shadow:0 18px 40px rgba(0,0,0,.08); }
+.mx-desc__tile .mx-tex, .mx-desc__texture { position:absolute; inset:0; width:100%; height:100%; }
+.mx-desc__texture { display:none; object-fit:cover; }
+.mx-desc.has-texture .mx-desc__texture { display:block; }
+.mx-desc.has-texture .mx-tex { display:none; }
+.mx-desc__photo { position:absolute; left:50px; right:50px; top:70px; bottom:40px; width:calc(100% - 100px); height:calc(100% - 110px); object-fit:contain; filter:drop-shadow(0 24px 28px rgba(0,0,0,.22)); }
+.mx-desc.no-image .mx-desc__photo { display:none; }
+.mx-desc__items { position:absolute; left:520px; right:72px; top:320px; bottom:72px; list-style:none; counter-reset:points; display:flex; flex-direction:column; }
+.mx-desc .desc__item { position:relative; flex:1; display:flex; flex-direction:column; justify-content:center; padding:0 0 0 52px; border-bottom:1px solid #E2E2E0; counter-increment:points; }
+.mx-desc .desc__item:last-child { border-bottom:0; }
+.mx-desc .desc__item::before { content:''; position:absolute; left:0; top:50%; margin-top:-56px; width:12px; height:12px; background:var(--color-primary);
+  box-shadow:16px 0 0 var(--color-primary), 0 16px 0 var(--color-primary), 16px 16px 0 var(--color-primary); }
+.mx-desc .desc__text { display:block; font-size:26px; font-weight:500; line-height:1.45; max-height:200px; color:#7A7A7A; text-wrap:wrap; }
+.mx-desc .desc__text::first-line { font-size:36px; font-weight:800; line-height:1.5; color:#111111; }
+/* 사용법: 면은 오른쪽, 네모 대신 STEP N */
+.mx-desc.role-usage .mx-desc__tile { left:auto; right:72px; }
+.mx-desc.role-usage .mx-desc__items { left:72px; right:520px; }
+.mx-desc.role-usage .desc__item { padding-left:0; }
+.mx-desc.role-usage .desc__item::before { content:'STEP ' counter(points); position:static; margin:0 0 6px; width:auto; height:auto; background:none; box-shadow:none; font-size:24px; font-weight:800; letter-spacing:.06em; color:var(--color-primary); }
+</style>
+<article class="card mx-desc role-{{role}} {{imageClass}} {{textureClass}}">
+  <span class="pager">{{page}} / {{total}}</span>
+  <div class="mx-desc__label">{{sectionLabel}}</div>
+  <h1 class="mx-desc__title" data-fit>{{title}}</h1>
+  <div class="mx-desc__tile">  <div class="mx-image__bg"><svg class="mx-tex" viewBox="0 0 600 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <filter id="mx-cream-d" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.002 0.012" numOctaves="2" seed="37" result="n"/>
+      <feGaussianBlur in="n" stdDeviation="3.5" result="b"/>
+      <feDiffuseLighting in="b" surfaceScale="9" diffuseConstant="1.05" result="d" style="lighting-color:var(--mx-tint)"><feDistantLight azimuth="235" elevation="55"/></feDiffuseLighting>
+      <feSpecularLighting in="b" surfaceScale="9" specularConstant="1" specularExponent="16" lighting-color="#FFFFFF" result="s"><feDistantLight azimuth="235" elevation="50"/></feSpecularLighting>
+      <feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/>
+      <feComposite in="d" in2="s2" operator="arithmetic" k1="0" k2="1" k3="0.85" k4="0" result="c"/>
+      <feGaussianBlur in="c" stdDeviation="1.2"/>
+    </filter>
+    <g transform="rotate(-24 300 300)"><rect x="-300" y="-300" width="1200" height="1200" filter="url(#mx-cream-d)"/></g>
+  </svg></div><img class="mx-desc__texture" src="{{texture}}" alt=""><img class="mx-desc__photo" style="{{imageCrop}}" src="{{image}}" alt=""></div>
+  <ol class="mx-desc__items">{{items}}</ol>
+</article>

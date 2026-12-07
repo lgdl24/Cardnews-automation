@@ -8,7 +8,7 @@ const { checkBrandMood, BRAND_LAYOUTS } = require('../scripts/lib/brand');
 // 단어 단위로 봄 (surface의 face처럼 단어 일부가 걸리지 않게)
 const PEOPLE_MEDICAL = /\b(persons?|people|wom[ae]n|m[ae]n|faces?|hands?|models?|doctors?|nurses?|pharmac\w*|lab\w*|coats?|hospitals?|clinic\w*|microscopes?|pipettes?|syringes?|injections?|medical)\b/i;
 const KEYS = ['id', 'layout_id', 'title', 'source', 'mood', 'layout', 'type', 'color_usage', 'photo_style', 'scene', 'avoid', 'in_repo'];
-const KINDS = ['pinterest', 'behance', 'template-site', 'in-house'];
+const KINDS = ['pinterest', 'behance', 'template-site', 'in-house', 'instagram'];
 
 test('레퍼런스마다 정해진 칸만 있고, 장면은 brand_mood 검사에 걸리지 않는다', () => {
   assert.ok(refs.references.length >= 1);

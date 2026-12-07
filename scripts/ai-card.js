@@ -49,7 +49,60 @@ function textLines(copy) {
 const HANDS_SCENE = new Set(['office-3', 'office-4']);
 const HANDS_RULE = 'You may show one cropped close-up of hands or a small skin area (back of the hand, cheek edge) gently applying or holding a neutral texture to suggest the moment of use. Never show a face, eyes or an identifiable person, never imitate a real person or celebrity, and never show doctors, white coats, clinics, needles, skin conditions or before/after comparisons.';
 
-function buildOfficePrompt(kind, copy, withProduct, hasReference) {
+// 브랜드 실제 카드 참고 (AI_STYLE_REFS 폴더, 저장소 밖). 장마다 가까운 실제 카드 한 장을 첨부해 사진·글자 문법을 맞춤
+// 폴더에 kind 이름 파일(office-1.png …)이 있으면 그걸, 없으면 아래 기본 이름을 씀 (닥터멜락신 공식 인스타, 2026-12-07)
+const STYLE_FILES = {
+  'office-1': 'reel-DfzDROCPWGT.png',
+  'office-2': 'reel-DfUKBXwhO2o.png',
+  'office-3': 'DfmKmW2G3nl-1.png',
+  'office-4': 'reel-DgPWatiPZ4o.png',
+  'office-5': 'reel-DgXA_9Pv_DU.png',
+};
+// 브랜드 참고 모드의 제품 자리: 실제 카드처럼 제품을 크게 (화면 높이의 70~80%)
+const STYLE_BOX = {
+  'office-1': { h: 0.8, cx: 0.64, bottom: 0.96, maxw: 0.5 },
+  'office-2': { h: 0.72, cx: 0.3, bottom: 0.96, maxw: 0.44 },
+};
+function styleRefOf(kind, dir = process.env.AI_STYLE_REFS) {
+  if (!dir) return null;
+  for (const name of [`${kind}.png`, STYLE_FILES[kind]].filter(Boolean)) {
+    const file = path.join(dir, name);
+    if (fs.existsSync(file)) return file;
+  }
+  return null;
+}
+
+const STYLE_LAYOUT = {
+  'office-1': 'cover. The big product is the hero. Behind and around it, filling the whole card edge to edge, a dense cluster of glossy translucent bubbles and liquid spheres in saturated shades of the point color, some in sharp focus and some soft in the background, on a deep tinted backdrop of the same color. The text block sits in the lower left corner on a calmer part of the scene.',
+  'office-2': 'feature. The big product stands among a pile of real glossy spheres (matte white or translucent in the point color) that fill the frame from edge to edge, some cut off by the card edges, never in front of the product. The text block sits upper right on the calmest area.',
+  'office-3': 'texture card. A full-bleed macro photograph of a thick glossy cream being poured and folding into a rich swirl, saturated in the point color, filling at least 75% of the card. The text block sits upper left.',
+  'office-4': 'detail card. A full-bleed macro photograph of a thick glossy gel stream in the point color pouring down and pooling, with crisp highlights, filling the card from top to bottom behind the text. The text items sit upper left as a short list, each with its first words bold.',
+  'office-5': 'closing card. A full-bleed macro photograph of hundreds of glossy beads or capsules in the point color packed edge to edge, with a few sharp highlights. One compact text block sits lower left in white type on a slightly darker area.',
+};
+
+function buildStylePrompt(kind, copy, withProduct, hasReference) {
+  const order = [withProduct && 'the locked product photo', 'the brand style reference', hasReference && 'the cover of this series'].filter(Boolean);
+  const files = order.map((name, i) => `Attachment ${i + 1} is ${name}.`).join(' ');
+  const product = withProduct
+    ? 'Keep the product exactly where it is in the product photo: same position, size, silhouette, colors and label. Do not redraw, duplicate, move or cover it, and keep text and props away from it.'
+    : 'Do not draw any bottle, jar, tube, package, logo or person.';
+  const cover = hasReference ? 'Keep the same palette, lighting and type style as the cover of this series.' : '';
+  return `$imagegen Create one square card for a five-card skincare Instagram carousel. Save only ./out.png.
+${files}
+${product}
+Match the brand style reference as a real brand's in-house card: high-end commercial studio photography, saturated color, rich real textures, strong gloss, depth of field and a frame that is full from edge to edge. It must never look like an empty white page or a plain template. Take from it the photography style, the color intensity, the density of the scene, the scale of the type and where the text block sits. Do not copy its words, product, logo or people.
+Color: the main color of the product's package is the single point color. Use it boldly and saturated across the scene, with white and deeper shades of the same hue. No unrelated colors.
+This card is the ${STYLE_LAYOUT[kind]}
+${cover}
+Typography like the reference: small and precise, never poster-sized. A small kicker line, a bold modern Korean sans-serif headline where only the key word is in the point color, and a small gray line under it. Keep the whole text block compact, left-aligned and under a third of the card.
+It must look photographed, not generated: no illustrations, no flat vector shapes, no cartoon 3D, no icons, no frames or boxes, no other products or packages.
+Typeset only these exact approved words. Preserve spelling and do not add claims, numbers, people, healthcare imagery, logos or other text:
+${textLines(copy)}
+Use the image tool for the image and reply only with ./out.png.`;
+}
+
+function buildOfficePrompt(kind, copy, withProduct, hasReference, hasStyle = false) {
+  if (hasStyle && STYLE_LAYOUT[kind]) return buildStylePrompt(kind, copy, withProduct, hasReference);
   const hands = HANDS_SCENE.has(kind);
   const source = withProduct
     ? 'The first attachment is the locked original product photo. Preserve its exact position, size, silhouette, material color and label; keep text and effects away from it.'
@@ -93,8 +146,7 @@ When done, reply with only: ./out.png`;
 }
 
 // 제품 상자(바탕 기준): 높이 비율로 맞추고 넓으면 폭 기준으로 줄임
-function productBox(kind, w, h, size = BASE) {
-  const L = LAYOUT[kind];
+function productBox(kind, w, h, size = BASE, L = LAYOUT[kind]) {
   let ph = Math.round(size * L.h);
   let pw = Math.round((w * ph) / h);
   if (pw > size * L.maxw) { pw = Math.round(size * L.maxw); ph = Math.round((h * pw) / w); }
@@ -186,11 +238,11 @@ function codexImageEnv(env = process.env) {
   return Object.fromEntries(allow.filter((key) => env[key] !== undefined).map((key) => [key, env[key]]));
 }
 
-function runCodex(cwd, prompt, timeoutSec, { image = 'base.png', reference = null, env = process.env } = {}) {
+function runCodex(cwd, prompt, timeoutSec, { image = 'base.png', style = null, reference = null, env = process.env } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
     const bin = defaultCodexBin(env);
-    const args = ['exec', '--skip-git-repo-check', '-s', 'workspace-write', ...[image, reference].filter(Boolean).flatMap((file) => ['-i', file])];
+    const args = ['exec', '--skip-git-repo-check', '-s', 'workspace-write', ...[image, style, reference].filter(Boolean).flatMap((file) => ['-i', file])];
     // .js면 node로 실행 (Windows는 .js를 직접 실행하지 못함)
     const [cmd, cmdArgs] = /\.[cm]?js$/i.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
     const child = spawn(cmd, cmdArgs, { cwd, env });
@@ -263,9 +315,10 @@ function scaleBox(b, k) {
 }
 
 async function makeCard({ page, card, kind, cut, dir, pdir, office, reference, tries, timeoutSec, log }) {
-  const box = cut && productBox(kind, cut.w, cut.h);
+  const style = office ? styleRefOf(kind) : null;
+  const box = cut && productBox(kind, cut.w, cut.h, BASE, (style && STYLE_BOX[kind]) || LAYOUT[kind]);
   const finalBox = box && scaleBox(box, FINAL / BASE);
-  const prompt = office ? buildOfficePrompt(kind, card.copy || {}, Boolean(cut), Boolean(reference)) : buildPrompt(kind, card.copy || {});
+  const prompt = office ? buildOfficePrompt(kind, card.copy || {}, Boolean(cut), Boolean(reference), Boolean(style)) : buildPrompt(kind, card.copy || {});
   const record = { no: card.no, kind, key: cardKey(card, pdir), ok: false, file: null, text_checked: false, tries: [] };
   for (let t = 1; t <= tries; t++) {
     const cwd = path.join(dir, 'work', `card-${pad(card.no)}-try${t}`);
@@ -273,9 +326,10 @@ async function makeCard({ page, card, kind, cut, dir, pdir, office, reference, t
     fs.mkdirSync(cwd, { recursive: true });
     if (cut) fs.writeFileSync(path.join(cwd, 'base.png'), Buffer.from(await page.evaluate(([c, b, s]) => window.makeBase(c, b, s), [cut.b64, box, BASE]), 'base64'));
     if (reference) fs.copyFileSync(reference, path.join(cwd, 'reference.png'));
+    if (style) fs.copyFileSync(style, path.join(cwd, 'style.png'));
     fs.writeFileSync(path.join(cwd, 'prompt.txt'), prompt);
     log(`  ${card.no}번 ${t}차 생성 중… (보통 1~2분)`);
-    const r = await runCodex(cwd, prompt, timeoutSec, { image: cut ? 'base.png' : null, reference: reference ? 'reference.png' : null, env: office ? codexImageEnv() : process.env });
+    const r = await runCodex(cwd, prompt, timeoutSec, { image: cut ? 'base.png' : null, style: style ? 'style.png' : null, reference: reference ? 'reference.png' : null, env: office ? codexImageEnv() : process.env });
     const gen = generatedPath(r.out, cwd);
     const attempt = { try: t, sec: r.sec, exit: r.code };
     if (!gen) {
@@ -396,4 +450,4 @@ if (require.main === module) {
     .catch((e) => { console.error(`[오류] ${e.message}`); process.exit(2); });
 }
 
-module.exports = { buildPrompt, buildOfficePrompt, HANDS_SCENE, textLines, defaultCodexBin, codexImageEnv, runCodex, productBox, lockScore, generatedPath, LAYOUT, LOCK, PAGE_FNS, run };
+module.exports = { buildPrompt, buildOfficePrompt, buildStylePrompt, styleRefOf, STYLE_FILES, HANDS_SCENE, textLines, defaultCodexBin, codexImageEnv, runCodex, productBox, lockScore, generatedPath, LAYOUT, LOCK, PAGE_FNS, run };
