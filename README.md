@@ -144,7 +144,7 @@ npm run compare -- toneup-sunscreen toneup-sunscreen-v2
 │   ├── input-form.json               # 입력 양식 항목 정의 (검사·빈 양식·웹 입력 폼 공통)
 │   ├── input-safety.json             # 입력 자료 속 지시문 탐지 패턴
 │   ├── templates.json                # 템플릿별 필드·글자 수 기준 (측정값 기반)
-│   ├── theme.json                    # 색상·폰트 공통 설정 (Figma color/* 변수와 같은 이름). 출력 때 글자 대비 4.5 이상으로 조정, 제품 색은 docs/card-color.md
+│   ├── theme.json                    # 색상·폰트 공통 설정. 출력 때 글자 대비 4.5 이상으로 조정, 제품 색은 docs/card-color.md
 │   ├── caution-expressions.json      # 주의 표현 목록 (식약처 지침 기준, 판단은 docs/style-guide.md)
 │   ├── revision-types.json           # 수정 요청 유형 코드
 │   ├── export.json                   # 웹에 내보낼 제품 목록·출력 폴더 (npm run export)
@@ -189,7 +189,7 @@ npm run compare -- toneup-sunscreen toneup-sunscreen-v2
 |---|---|---|
 | 1. 기반 정비·자동 테스트 | 오류 코드별 테스트(`npm test`), 출력 테스트, 협업 규칙 파일 | 완료 (v0.3) |
 | 2. 입력·데이터 규격 확정 | JSON 스키마, 입력 양식 정의 파일, 지시문 탐지, 입력 누락·지시문 테스트 자료, 규격 일치 테스트 | 완료 (v0.4) |
-| 3. 템플릿 3종·디자인 반영 | Figma 토큰 ↔ `theme.json`, 글자 수 측정 도구(`calibrate`)로 기준 조정, 줄바꿈 기준, 이미지 겹침 점검 | 완료 (v0.4) |
+| 3. 템플릿 3종·디자인 반영 | `theme.json` 공통 색상·폰트, 글자 수 측정 도구(`calibrate`)로 기준 조정, 줄바꿈 기준, 이미지 겹침 점검 | 완료 (v0.4) |
 | 4. 첫 실제 제작 (대화 모드) | 대화 모드 전체 흐름(구성안 → 승인 → 문구·출력 → 최종 승인 → 기록) 점검, 입력 누락·지시문 자료로 안전 규칙 확인 | 흐름 점검 완료 (v0.5, 가상 자료) · 실제 자료 제작은 자료 받은 뒤 |
 | 5. Agent SDK PoC | 서비스 모드 작업 1개 실행, 권한·비용 확인 | 2026-10-16 범위 제외. 서비스 모드는 평가 모드로 바뀜(#9), 실행기 코드는 `feat/3-agent-sdk-poc` 브랜치에 보관 |
 

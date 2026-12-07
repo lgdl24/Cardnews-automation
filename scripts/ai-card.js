@@ -19,6 +19,7 @@ const { officePreviewOf } = require('./lib/office-preview');
 const { pad, launchBrowser } = require('./lib/card-html');
 const { cardKey, staleTargets, applyAiCards, aiTargets, freshRecord, restoreOfficeTemplates } = require('./lib/ai-cards');
 const { stampProduct } = require('./lib/ai-disclosure');
+const { STYLE_FILES, styleRefOf } = require('./lib/ai-style-reference');
 
 const BASE = 1024; // AI에 주는 바탕 크기
 const FINAL = 1080;
@@ -34,9 +35,9 @@ const LAYOUT = {
   'office-5': { text: 'typographic closing with a wide accent plane, a single clear statement, and an echo of the cover lighting' },
 };
 
-function textLines(copy) {
+function textLines(copy, { kicker = false } = {}) {
   const out = [];
-  if (copy.badge) out.push(`- small rounded badge: ${copy.badge}`);
+  if (copy.badge) out.push(`- ${kicker ? 'small unboxed kicker' : 'small rounded badge'}: ${copy.badge}`);
   const t = String(copy.title || '').split('\n').filter(Boolean);
   if (t.length) out.push(`- headline (${t.length} line${t.length > 1 ? 's' : ''}):\n${t.map((x) => `    ${x}`).join('\n')}`);
   if (copy.subtitle) out.push(`- subtitle: ${copy.subtitle.replace(/\n/g, ' ')}`);
@@ -49,7 +50,53 @@ function textLines(copy) {
 const HANDS_SCENE = new Set(['office-3', 'office-4']);
 const HANDS_RULE = 'You may show one cropped close-up of hands or a small skin area (back of the hand, cheek edge) gently applying or holding a neutral texture to suggest the moment of use. Never show a face, eyes or an identifiable person, never imitate a real person or celebrity, and never show doctors, white coats, clinics, needles, skin conditions or before/after comparisons.';
 
-function buildOfficePrompt(kind, copy, withProduct, hasReference) {
+// 브랜드 실제 카드 참고 (AI_STYLE_REFS 폴더, 저장소 밖). 장마다 가까운 실제 카드 한 장을 첨부해 사진·글자 문법을 맞춤
+// 폴더에 kind 이름 파일(office-1.png …)이 있으면 그걸, 없으면 아래 기본 이름을 씀 (닥터멜락신 공식 인스타, 2026-12-07)
+// 브랜드 참고 모드의 제품 자리: 실제 카드처럼 제품을 크게 (화면 높이의 70~80%)
+const STYLE_BOX = {
+  'office-1': { h: 0.8, cx: 0.64, bottom: 0.96, maxw: 0.5 },
+  'office-2': { h: 0.72, cx: 0.3, bottom: 0.96, maxw: 0.44 },
+};
+const STYLE_LAYOUT = {
+  'office-1': 'hero cover. Let the locked large product and its perspective dominate. Use the attached style reference to choose either a luminous studio field or a rich material scene; do not force bubbles into a clean reference. Keep the lower-left text block compact, with a quiet reading area and believable contact shadow.',
+  'office-2': 'feature spread. Change the camera distance and visual weight from the cover while preserving the locked product. Show one convincing material surface or reflection from the reference, with the text upper right. Do not repeat a pile of spheres just because the cover used one.',
+  'office-3': 'ingredient/material spread. Use a close crop of one tactile material with directional ridges and soft specular highlights, alongside a quiet information area. It may be immersive when the attached reference is immersive; preserve clear separation between short ingredient names and their supplied descriptions.',
+  'office-4': 'usage/detail spread. Use a different scale or flow direction from card 3: a single viscous ribbon, meniscus or calm material edge suggested by the reference. Keep the supplied steps or details clearly separated on an optically quiet area. Do not invent a step, measurement, icon or extra word.',
+  'office-5': 'closing. Echo the cover palette and lighting with a stronger tonal field and a compact lower-left text block. Use beads or capsules only when they appear in the attached style reference, as abstract scenery, and never describe them as actual ingredients or efficacy evidence.',
+};
+
+const MATERIAL_DIRECTION = `Art direction from the observed Dr.Melaxin carousel and reel frames:
+- Visual richness comes from one large photographic subject, edge cropping, directional light, contact shadows and near/far focus, not extra UI ornaments. Give each card a different visual weight while keeping the same family of light and type.
+- Keep a quiet area behind text within the scene, rather than a detached white label pasted over it. White studio scenes can be rich through scale and shadow; do not fill every card with the same saturated bubbles.
+- Material highlights should be broad and physically coherent, with subtle irregularity and a believable meniscus. Avoid chrome-like plastic cream, cartoon foam, floating stock props, radial halos and confetti.
+- Use the reference's balance of neutral tones and one line accent. Keep actual package colors unchanged. Do not tint a cream or liquid to match the accent or claim its generated appearance is the real product texture.
+- Separate an unboxed small kicker, a compact bold Korean sans-serif headline and a lighter supporting line. Give only one key phrase visual emphasis; never invent a new claim, name, number or decorative word.
+- Reference imagery supplies art direction only. Do not transfer its text, logo, product, person, before/after, ingredient or scientific claims into this card.`;
+
+function buildStylePrompt(kind, copy, withProduct, hasReference) {
+  const order = [withProduct && 'the locked product photo', 'the brand style reference', hasReference && 'the cover of this series'].filter(Boolean);
+  const files = order.map((name, i) => `Attachment ${i + 1} is ${name}.`).join(' ');
+  const product = withProduct
+    ? 'Keep the product exactly where it is in the product photo: same position, size, silhouette, colors and label. Do not redraw, duplicate, move or cover it, and keep text and props away from it.'
+    : 'Do not draw any bottle, jar, tube, package, logo or person.';
+  const cover = hasReference ? 'Keep the same palette, lighting and type style as the cover of this series.' : '';
+  return `$imagegen Create one square card for a five-card skincare Instagram carousel. Save only ./out.png.
+${files}
+${product}
+Match the attached brand reference's photographic scale, material, lighting, scene density and text placement. Preserve its balance of calm and rich areas rather than filling all whitespace.
+${MATERIAL_DIRECTION}
+Color: use one accent family observed in the product and reference, with neutral supporting tones. Saturation can be strong in a material scene and restrained in a studio scene; do not force a uniform colored wash.
+This card is the ${STYLE_LAYOUT[kind]}
+${cover}
+Typography like the reference: small and precise, never poster-sized. A small kicker line, a bold modern Korean sans-serif headline where only the key word is in the point color, and a small gray line under it. Keep the whole text block compact, left-aligned and under a third of the card.
+Use a coherent photographic scene with no cartoon 3D, decorative icons, repeated panels or extra products. Do not imitate the reference's people or clinical comparisons.
+Typeset only these exact approved words. Preserve spelling and do not add claims, numbers, people, healthcare imagery, logos or other text:
+${textLines(copy, { kicker: true })}
+Use the image tool for the image and reply only with ./out.png.`;
+}
+
+function buildOfficePrompt(kind, copy, withProduct, hasReference, hasStyle = false) {
+  if (hasStyle && STYLE_LAYOUT[kind]) return buildStylePrompt(kind, copy, withProduct, hasReference);
   const hands = HANDS_SCENE.has(kind);
   const source = withProduct
     ? 'The first attachment is the locked original product photo. Preserve its exact position, size, silhouette, material color and label; keep text and effects away from it.'
@@ -63,8 +110,9 @@ function buildOfficePrompt(kind, copy, withProduct, hasReference) {
 ${source}
 ${reference}
 Use the same bold modern Korean sans-serif, clear hierarchy, accent and lighting throughout the series. For this individual slide, use this composition: ${LAYOUT[kind].text}. Use designed negative space and simple depth rather than repeated boxes or a plain text sheet.
+${MATERIAL_DIRECTION}
 Typeset only these exact approved words. Preserve spelling and do not add claims, ${hands ? 'faces, endorsements' : 'people'}, healthcare imagery, logos or other text:
-${textLines(copy)}
+${textLines(copy, { kicker: true })}
 Use the image tool for the image and reply only with ./out.png.`;
 }
 
@@ -93,8 +141,7 @@ When done, reply with only: ./out.png`;
 }
 
 // 제품 상자(바탕 기준): 높이 비율로 맞추고 넓으면 폭 기준으로 줄임
-function productBox(kind, w, h, size = BASE) {
-  const L = LAYOUT[kind];
+function productBox(kind, w, h, size = BASE, L = LAYOUT[kind]) {
   let ph = Math.round(size * L.h);
   let pw = Math.round((w * ph) / h);
   if (pw > size * L.maxw) { pw = Math.round(size * L.maxw); ph = Math.round((h * pw) / w); }
@@ -186,11 +233,11 @@ function codexImageEnv(env = process.env) {
   return Object.fromEntries(allow.filter((key) => env[key] !== undefined).map((key) => [key, env[key]]));
 }
 
-function runCodex(cwd, prompt, timeoutSec, { image = 'base.png', reference = null, env = process.env } = {}) {
+function runCodex(cwd, prompt, timeoutSec, { image = 'base.png', style = null, reference = null, env = process.env } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
     const bin = defaultCodexBin(env);
-    const args = ['exec', '--skip-git-repo-check', '-s', 'workspace-write', ...[image, reference].filter(Boolean).flatMap((file) => ['-i', file])];
+    const args = ['exec', '--skip-git-repo-check', '-s', 'workspace-write', ...[image, style, reference].filter(Boolean).flatMap((file) => ['-i', file])];
     // .js면 node로 실행 (Windows는 .js를 직접 실행하지 못함)
     const [cmd, cmdArgs] = /\.[cm]?js$/i.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
     const child = spawn(cmd, cmdArgs, { cwd, env });
@@ -263,9 +310,10 @@ function scaleBox(b, k) {
 }
 
 async function makeCard({ page, card, kind, cut, dir, pdir, office, reference, tries, timeoutSec, log }) {
-  const box = cut && productBox(kind, cut.w, cut.h);
+  const style = office ? styleRefOf(kind) : null;
+  const box = cut && productBox(kind, cut.w, cut.h, BASE, (style && STYLE_BOX[kind]) || LAYOUT[kind]);
   const finalBox = box && scaleBox(box, FINAL / BASE);
-  const prompt = office ? buildOfficePrompt(kind, card.copy || {}, Boolean(cut), Boolean(reference)) : buildPrompt(kind, card.copy || {});
+  const prompt = office ? buildOfficePrompt(kind, card.copy || {}, Boolean(cut), Boolean(reference), Boolean(style)) : buildPrompt(kind, card.copy || {});
   const record = { no: card.no, kind, key: cardKey(card, pdir), ok: false, file: null, text_checked: false, tries: [] };
   for (let t = 1; t <= tries; t++) {
     const cwd = path.join(dir, 'work', `card-${pad(card.no)}-try${t}`);
@@ -273,9 +321,10 @@ async function makeCard({ page, card, kind, cut, dir, pdir, office, reference, t
     fs.mkdirSync(cwd, { recursive: true });
     if (cut) fs.writeFileSync(path.join(cwd, 'base.png'), Buffer.from(await page.evaluate(([c, b, s]) => window.makeBase(c, b, s), [cut.b64, box, BASE]), 'base64'));
     if (reference) fs.copyFileSync(reference, path.join(cwd, 'reference.png'));
+    if (style) fs.copyFileSync(style, path.join(cwd, 'style.png'));
     fs.writeFileSync(path.join(cwd, 'prompt.txt'), prompt);
     log(`  ${card.no}번 ${t}차 생성 중… (보통 1~2분)`);
-    const r = await runCodex(cwd, prompt, timeoutSec, { image: cut ? 'base.png' : null, reference: reference ? 'reference.png' : null, env: office ? codexImageEnv() : process.env });
+    const r = await runCodex(cwd, prompt, timeoutSec, { image: cut ? 'base.png' : null, style: style ? 'style.png' : null, reference: reference ? 'reference.png' : null, env: office ? codexImageEnv() : process.env });
     const gen = generatedPath(r.out, cwd);
     const attempt = { try: t, sec: r.sec, exit: r.code };
     if (!gen) {
@@ -396,4 +445,4 @@ if (require.main === module) {
     .catch((e) => { console.error(`[오류] ${e.message}`); process.exit(2); });
 }
 
-module.exports = { buildPrompt, buildOfficePrompt, HANDS_SCENE, textLines, defaultCodexBin, codexImageEnv, runCodex, productBox, lockScore, generatedPath, LAYOUT, LOCK, PAGE_FNS, run };
+module.exports = { buildPrompt, buildOfficePrompt, buildStylePrompt, styleRefOf, STYLE_FILES, HANDS_SCENE, textLines, defaultCodexBin, codexImageEnv, runCodex, productBox, lockScore, generatedPath, LAYOUT, LOCK, PAGE_FNS, run };

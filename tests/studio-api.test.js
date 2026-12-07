@@ -114,6 +114,25 @@ function formValues() {
   };
 }
 
+test('외부 편집 연결을 제거해도 제품 조회는 동작하고 이전 전송·플러그인 경로는 열리지 않아요', async () => {
+  const s = await startServer();
+  try {
+    const id = 'without-external-editor';
+    const created = await s.call('POST', '/products', { id, ...formValues() });
+    assert.equal(created.status, 201);
+    const detail = await s.call('GET', `/products/${id}`);
+    assert.equal(detail.status, 200);
+    assert.equal(Object.hasOwn(detail.body, 'figma'), false, '제품 응답에 외부 연결 코드·상태를 보내지 않음');
+    assert.equal((await s.call('POST', `/products/${id}/figma`, {})).status, 404);
+    assert.equal((await s.call('GET', '/figma/products')).status, 404);
+    assert.equal((await s.call('GET', `/figma/products/${id}/layers`)).status, 404);
+    assert.equal((await s.call('POST', `/figma/products/${id}/edited`, {}, { origin: 'https://www.figma.com' })).status, 403);
+    assert.equal((await s.call('OPTIONS', '/figma/products', undefined, { origin: 'https://www.figma.com' })).status, 403);
+  } finally {
+    s.close();
+  }
+});
+
 test('입력 저장: Mac 한글 이미지 이름(자모를 푼 NFD)도 완성형 이름으로 저장해요 (#132)', async () => {
   const s = await startServer();
   try {

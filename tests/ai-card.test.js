@@ -121,7 +121,6 @@ test('작업실: AI 디자인 카드를 뒤에서 만들고 상태·결과 카�
     reportsDir: path.join(dir, 'reports'),
     exportConfigFile: path.join(dir, 'export.json'),
     webIndexFile: path.join(dir, 'web', 'index.json'),
-    figmaConfigFile: path.join(dir, 'figma.json'),
     aiCardFn: (pid, { card, onLine }) => {
       calls.push([pid, card]);
       onLine('  1번 1차 생성 중… (보통 1~2분)');
@@ -215,6 +214,58 @@ test('오피스 2–4장은 표지의 색·글꼴을 공유하고 다른 구도�
   assert.match(feature, /은빛 위에 노란 포인트/);
   assert.match(detail, /abstract material or color study/);
   assert.match(detail, /Do not draw a bottle/);
+});
+
+test('브랜드 생성 지침: 참고 유무 모두 승인 문구·작은 키커·재질 방향을 유지하고 장별 구도를 달리한다', () => {
+  const { buildStylePrompt } = require('../scripts/ai-card');
+  const copy = { badge: '매일의 케어', title: '테스트\n크림', items: ['성분명\n원문 설명'] };
+  for (const style of [false, true]) {
+    const prompts = [1, 2, 3, 4, 5].map(n => buildOfficePrompt(`office-${n}`, copy, n < 3, n > 1, style));
+    for (const p of prompts) {
+      assert.match(p, /small unboxed kicker: 매일의 케어/);
+      assert.match(p, /    테스트\n    크림/);
+      assert.match(p, /text item: 성분명\n원문 설명/);
+      assert.match(p, /Do not tint a cream or liquid/);
+      assert.match(p, /Reference imagery supplies art direction only/);
+      assert.doesNotMatch(p, /small rounded badge:/);
+    }
+  }
+  assert.match(buildStylePrompt('office-1', copy, true, false), /locked product photo/);
+  assert.match(buildStylePrompt('office-4', copy, false, true), /Do not draw any bottle/);
+  assert.match(buildStylePrompt('office-5', copy, false, true), /only when they appear in the attached style reference/);
+});
+
+test('참고 이미지 신선도: 같은 내용의 경로 이동은 유지, 내용 교체·삭제는 해당 카드 재생성 대상', () => {
+  const { cardKey, freshRecord } = require('../scripts/lib/ai-cards');
+  const { styleRefOf } = require('../scripts/lib/ai-style-reference');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-style-key-'));
+  const previous = process.env.AI_STYLE_REFS;
+  try {
+    const a = path.join(dir, 'refs-a'), b = path.join(dir, 'refs-b');
+    fs.mkdirSync(a); fs.mkdirSync(b);
+    fs.writeFileSync(path.join(a, 'office-1.png'), 'style-a');
+    fs.writeFileSync(path.join(b, 'office-1.png'), 'style-a');
+    const card = { no: 1, role: 'cover', template: 'cover', copy: { title: '제목' } };
+    fs.writeFileSync(path.join(dir, 'cards.json'), JSON.stringify({ cards: [card] }));
+    fs.writeFileSync(path.join(dir, '.office-preview.json'), '{"pdf":true}');
+    const out = path.join(dir, 'output', 'ai-card');
+    fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, 'card-01.png'), 'generated');
+    process.env.AI_STYLE_REFS = a;
+    const key = cardKey(card, dir);
+    const report = { cards: [{ no: 1, ok: true, file: 'card-01.png', key }] };
+    assert.ok(freshRecord(dir, card, report));
+    process.env.AI_STYLE_REFS = b;
+    assert.equal(cardKey(card, dir), key);
+    fs.writeFileSync(path.join(b, 'office-1.png'), 'style-b');
+    assert.equal(freshRecord(dir, card, report), null);
+    fs.unlinkSync(path.join(b, 'office-1.png'));
+    assert.equal(styleRefOf('office-1'), null);
+    assert.notEqual(cardKey(card, dir), key);
+    assert.equal(fs.readFileSync(path.join(out, 'card-01.png'), 'utf8'), 'generated');
+  } finally {
+    if (previous === undefined) delete process.env.AI_STYLE_REFS; else process.env.AI_STYLE_REFS = previous;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('오피스 카드 세트는 전부 최신일 때 적용하고, 중간 카드가 바뀌면 전체를 템플릿으로 돌려요', (t) => {

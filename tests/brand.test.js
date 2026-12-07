@@ -201,7 +201,6 @@ test('작업실: 구성안 작업 전에 브랜드 스냅샷, 문구 작업 뒤 
     reportsDir: path.join(dir, '_reports'),
     exportConfigFile: path.join(path.dirname(dir), `${path.basename(dir)}-export.json`),
     webIndexFile: path.join(dir, '_web', 'index.json'),
-    figmaConfigFile: path.join(dir, '_figma.json'),
     brandSnapshotFn: (pid) => {
       order.push(`snapshot:${pid}`);
       fs.mkdirSync(ws.file('brand'), { recursive: true });

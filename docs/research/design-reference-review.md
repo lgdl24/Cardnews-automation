@@ -12,7 +12,7 @@
 | 저장소 `origin/main` 54465ed | `CLAUDE.md`·`AGENTS.md`·`docs/style-guide.md`·`docs/proposals/mood-proposal.md`·`config/theme.json`·`config/templates.json`·`templates/*`·두 Skill | 2026-10-20 | — |
 | 실제 제작물 | `dalba-toneup-purple` v1 (copy 단계, 5장 PNG + 출력 HTML 측정) | 2026-10-20 | 로컬 출력(`output/`은 git 제외). 사람 최종 승인 전 |
 | 설명용 예시 | `toneup-sunscreen-r1` (가상 브랜드, 배포 데이터 `kind: example`) | 2026-10-20 | 실제 제품 아님. 비교용으로만 봄 |
-| 노션·Figma V2(68:403) | 같은 날 앞선 작업에서 확인한 내용 기준 | 2026-10-20 | 이번에 다시 열지 않음. 바뀐 내용 있으면 반영 안 됨 |
+| 노션 V2 화면 설계 | 같은 날 앞선 작업에서 확인한 내용 기준 | 2026-10-20 | 이번에 다시 열지 않음. 바뀐 내용 있으면 반영 안 됨 |
 | 서비스 4곳 | 공식 페이지·사용 가이드·공개 예시 화면 (아래 2장) | 2026-10-20 | 로그인·결제·약관 동의가 필요한 실제 생성·편집 화면은 안 봄 |
 
 ## 1. 현재 출력물의 문제와 근거

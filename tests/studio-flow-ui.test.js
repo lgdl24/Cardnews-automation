@@ -333,6 +333,17 @@ test('구성안 검토: 카드를 고르면 연결된 원문이 보이고, 승�
   await captureAll(page, 'studio-plan');
 });
 
+test('카드 검토에서 이전 외부 편집 정보가 와도 편집 연결을 표시하지 않아요', async (t) => {
+  const product = detail({ figma: { code: 'OLD123', file_url: 'https://www.figma.com/design/old', auto_push: false, prepared_at: null, edited: null } });
+  const page = await open(t, '/studio/gel-cream', { product });
+  await page.getByRole('heading', { name: '카드 검토', exact: true }).waitFor();
+  assert.equal(await page.getByText('피그마에서 편집', { exact: true }).count(), 0);
+  assert.equal(await page.getByText('OLD123', { exact: true }).count(), 0);
+  assert.equal(await page.getByRole('link', { name: '피그마 파일 열기' }).count(), 0);
+  await page.getByRole('button', { name: '전체 흐름', exact: true }).click();
+  assert.equal(await page.getByRole('list', { name: '카드 전체 흐름' }).getByRole('button').count(), 5);
+});
+
 test('카드 검토: 필름 스트립·키보드 이동·전체 흐름·카드별 주의, 확인한 장수', async (t) => {
   const page = await open(t, '/studio/gel-cream', { product: detail({ actions: { ...baseActions, can_approve_final: true, can_revise_final: true } }) });
   await page.getByRole('img', { name: '1번 카드 미리보기' }).waitFor();

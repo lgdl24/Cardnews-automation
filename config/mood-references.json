@@ -1,7 +1,7 @@
 {
-  "_comment": "스킨케어 카드뉴스 템플릿 레퍼런스. 사람이 고른 비슷한 무드의 카드뉴스 템플릿(핀터레스트·비핸스·템플릿 사이트·팀 시안)에서 이미지·글자·로고는 가져오지 않고 디자인 특징만 글로 옮긴 것입니다. 사용자가 고르는 카테고리가 아닙니다. 구성안 작업에서 브랜드 페이지(스냅샷)의 분위기와 'mood' 단어가 가장 가까운 레퍼런스 1~2개를 Claude가 찾아 brand_mood의 장면·사진 연출·색 쓰는 법에 참고합니다. 색 값은 항상 브랜드 페이지에서 가져옵니다. 설명: docs/designs/mood-references.md",
-  "version": "0.4",
-  "updated_at": "2026-11-17",
+  "_comment": "스킨케어 카드뉴스 템플릿 레퍼런스. 사람이 고른 비슷한 무드의 카드뉴스 템플릿(핀터레스트·비핸스·템플릿 사이트·팀 시안·브랜드 공식 인스타)에서 이미지·글자·로고는 가져오지 않고 디자인 특징만 글로 옮긴 것입니다. 사용자가 고르는 카테고리가 아닙니다. 구성안 작업에서 브랜드 페이지(스냅샷)의 분위기와 'mood' 단어가 가장 가까운 레퍼런스 1~2개를 Claude가 찾아 brand_mood의 장면·사진 연출·색 쓰는 법에 참고합니다. 색 값은 항상 브랜드 페이지에서 가져옵니다. 설명: docs/designs/mood-references.md",
+  "version": "0.5",
+  "updated_at": "2026-12-07",
   "common": {
     "principles": [
       "에디토리얼 타이포: 제목은 크고 가늘게, 본문은 작은 산세리프. 굵기 대비로 위계를 만듦",
@@ -283,6 +283,34 @@
       "photo_style": "부드러운 주광, 제품 정면",
       "scene": "Pale blue-grey soft gradient backdrop with a smooth matte stone slab and gentle morning light, quiet and minimal.",
       "avoid": ["원문에 없는 사용 횟수·덧바르기 시간 알림 (원문 사용 방법만)", "불안을 주는 경고 말투"],
+      "in_repo": null
+    },
+    {
+      "id": "white-bold-sans",
+      "layout_id": "editorial",
+      "title": "흰 바탕 굵은 산세리프 (닥터멜락신 공식 인스타, 멜라-C·E·칼슘 표지)",
+      "source": { "kind": "instagram", "url": "https://www.instagram.com/dr.melaxin_korea/", "seen_at": "2026-12-07" },
+      "mood": ["깨끗한", "성분 중심", "산세리프", "흰 바탕", "또렷한", "라인 포인트 색"],
+      "layout": "제품을 크게(두 개면 사선), 글자는 왼쪽 아래 한 덩어리: 작은 키커 → 굵은 제목 → 회색 서브라인. 장식 없음. 관찰 노트: docs/research/dr-melaxin-instagram.md",
+      "type": "굵은 산세리프 제목, 작은 산세리프 키커·서브라인. 세리프 쓰지 않음",
+      "color_usage": "흰 바탕·검정 글자, 제품 라인 포인트 색 하나를 라인명·핵심 단어에만 (본 예: 멜라-C·E 오렌지·앰버, 칼슘 퍼플, TX 블루. 색 값은 브랜드 페이지에서)",
+      "photo_style": "정면이나 살짝 위, 그림자 짧고 옅게, 밝고 고른 주광",
+      "scene": "Seamless bright white studio backdrop with a faint soft shadow near the bottom edge, even daylight, clean and airy, almost empty.",
+      "avoid": ["한 카드에 포인트 색 두 개 이상", "세리프·이탤릭 장식 제목", "원문 근거 없는 사용 전/후 비교"],
+      "in_repo": null
+    },
+    {
+      "id": "texture-macro-sans",
+      "layout_id": "panel",
+      "title": "제형 텍스처 성분 카드 (닥터멜락신 공식 인스타, 성분 목록·Step 카드)",
+      "source": { "kind": "instagram", "url": "https://www.instagram.com/dr.melaxin_korea/", "seen_at": "2026-12-07" },
+      "mood": ["성분 중심", "제형", "촉촉한", "산세리프", "정돈"],
+      "layout": "제형 클로즈업을 바탕으로 깔고 글 면에 성분 목록(작은 아이콘 + 굵은 성분명 + 회색 한 줄) 또는 Step 1·2. 관찰 노트: docs/research/dr-melaxin-instagram.md",
+      "type": "굵은 산세리프 성분명·제목, 작은 회색 설명",
+      "color_usage": "제형 색(크림·젤)을 바탕으로, 글 면은 흰색, 제목 핵심 단어만 라인 포인트 색",
+      "photo_style": "아주 가까운 접사, 윤기 하이라이트, 얕은 심도",
+      "scene": "Extreme close-up of a smooth glossy cream swirl filling the frame, soft highlights on the ridges, shallow depth of field, gentle and even light.",
+      "avoid": ["원문에 없는 성분·함량 (함량은 원문 그대로)", "성분 아이콘을 인증 마크처럼 보이게 하기"],
       "in_repo": null
     }
   ]

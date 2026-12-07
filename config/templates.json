@@ -84,6 +84,15 @@
       "needs": { "product": "required", "background": "optional" },
       "version": "1",
       "preview": null
+    },
+    "실무": {
+      "name": "닥터멜락신 실무",
+      "summary": "흰 스튜디오 바탕에 제품을 크게 사선으로, 왼쪽 아래 키커 → 굵은 산세리프 제목(첫 줄 포인트 색) → 회색 서브라인. 성분 목록은 네모 아이콘·굵은 이름·회색 설명, 사용법은 STEP. 포인트 색은 제품 사진에서 뽑음 (닥터멜락신 공식 카드뉴스 관찰, docs/research/dr-melaxin-instagram.md)",
+      "fits": ["어떤 스킨케어든 성분·제형 중심으로 담백하게 소개할 때", "배경을 지운 제품 사진이 있는 제품", "인하우스 마케터가 바로 올릴 실무형 카드"],
+      "avoid": ["제품 사진이 없을 때 (표지·이미지 강조형이 비어 보임)"],
+      "needs": { "product": "required", "background": "none" },
+      "version": "1",
+      "preview": null
     }
   },
   "_designs": {
@@ -285,6 +294,47 @@
           "display": { "required": false, "maxChars": 10, "maxCharsPerLine": 10, "maxLines": 1 }
         },
         "image": "optional", "trimImage": true, "roles": ["cover"]
+      }
+    },
+    "실무": {
+      "_defaults": { "colorMode": "제품 색" },
+      "_theme": {
+        "color": { "bg": "#FFFFFF", "surface": "#FFFFFF", "text": "#111111", "muted": "#6B6B6B", "primary": "#E06A1B", "accent": "#FBE6D6", "on-primary": "#FFFFFF" },
+        "font": { "files": { "500": "node_modules/pretendard/dist/web/static/woff2/Pretendard-Medium.woff2", "900": "node_modules/pretendard/dist/web/static/woff2/Pretendard-Black.woff2" } },
+        "contrast": { "on-primary/primary": 3, "primary/accent": 3 }
+      },
+      "_notes": [
+        "닥터멜락신 공식 카드뉴스 문법이에요 (docs/research/dr-melaxin-instagram.md). 바탕은 흰색, 카드 색은 제품 사진에서 뽑은 포인트 색 하나예요",
+        "표지·마무리: badge는 작은 키커(쓰는 상황·대상, 예: 매일 바르는 ○○ 크림), title은 두 줄 — 첫 줄이 포인트 색이라 라인명·제품 핵심어를, 둘째 줄에 제품 종류를 두세요. subtitle은 회색 설명",
+        "이미지 강조형: badge는 포인트 색 키커, title은 검정 짧은 명사구, caption은 회색 설명. 제형 사진(용도 제형)이 있으면 아래 면에 깔려요",
+        "설명형: 제목 둘째 줄이 포인트 색이에요. 항목은 \"이름\\n한 줄 설명\" 두 줄로 쓰면 첫 줄이 굵은 이름, 둘째 줄이 회색 설명이 돼요 (성분명·함량은 원문 그대로)",
+        "특징·상세 머리말 Point N, 사용법 STEP N은 템플릿이 붙여요. 제목·항목에 다시 쓰지 마세요"
+      ],
+      "cover": {
+        "label": "표지형", "file": "templates/practice/cover.html",
+        "fields": {
+          "badge": { "required": false, "maxChars": 14, "maxCharsPerLine": 14, "maxLines": 1 },
+          "title": { "required": true, "maxChars": 14, "maxCharsPerLine": 7, "maxLines": 2 },
+          "subtitle": { "required": false, "maxChars": 36, "maxCharsPerLine": 20, "maxLines": 2 }
+        },
+        "image": "optional", "trimImage": true, "roles": ["cover", "closing"]
+      },
+      "image": {
+        "label": "이미지 강조형", "file": "templates/practice/image.html",
+        "fields": {
+          "badge": { "required": false, "maxChars": 16, "maxCharsPerLine": 16, "maxLines": 1 },
+          "title": { "required": true, "maxChars": 22, "maxCharsPerLine": 12, "maxLines": 2 },
+          "caption": { "required": false, "maxChars": 56, "maxCharsPerLine": 28, "maxLines": 2 }
+        },
+        "image": "required", "trimImage": true, "roles": ["feature", "detail", "usage"]
+      },
+      "description": {
+        "label": "설명형", "file": "templates/practice/description.html",
+        "fields": {
+          "title": { "required": true, "maxChars": 22, "maxCharsPerLine": 12, "maxLines": 2 },
+          "items": { "required": true, "maxItems": 3, "minItems": 1, "maxCharsPerItem": 34, "maxCharsPerLine": 14, "maxLines": 3 }
+        },
+        "image": "optional", "trimImage": true, "roles": ["feature", "detail", "usage"]
       }
     }
   },

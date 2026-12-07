@@ -1,0 +1,44 @@
+<style>
+/* 닥터멜락신 실무 · 이미지 강조형 (제형·사용감): 카드 전체에 크림 텍스처(제형 사진이 있으면 그 사진),
+   위쪽은 흰색으로 옅어지며 글자 — 포인트 색 키커 → 굵은 검정 제목 → 회색 설명, 제품은 텍스처 위 오른쪽 아래에 크게 */
+.card.mx-image { --mx-tint: color-mix(in srgb, var(--color-primary) 32%, #FFFFFF); padding:0; background:#FFFFFF; color:#111111; }
+.mx-image .pager { position:absolute; right:64px; top:52px; font-size:22px; font-weight:600; color:#A3A3A3; z-index:3; }
+.mx-image__bg { position:absolute; inset:0; }
+.mx-image__bg .mx-tex, .mx-image__texture { position:absolute; inset:0; width:100%; height:100%; }
+.mx-image__texture { display:none; object-fit:cover; }
+.mx-image.has-texture .mx-image__texture { display:block; }
+.mx-image.has-texture .mx-tex { display:none; }
+.mx-image__fade { position:absolute; inset:0; background:linear-gradient(180deg, #FFFFFF 0%, rgba(255,255,255,.94) 34%, rgba(255,255,255,0) 62%); }
+.mx-image__text { position:absolute; left:72px; top:92px; width:900px; display:flex; flex-direction:column; z-index:2; }
+.mx-image__kicker { font-size:32px; font-weight:800; line-height:1.3; max-height:44px; color:var(--color-primary); margin-bottom:12px; }
+.mx-image__kicker:empty { display:none; }
+.mx-image__title { font-size:68px; font-weight:900; line-height:1.2; letter-spacing:-0.02em; max-height:176px; color:#111111; }
+.mx-image__copy { margin-top:18px; width:820px; font-size:28px; font-weight:500; line-height:1.45; max-height:82px; color:#5E5E5E; }
+.mx-image__visual { position:absolute; right:120px; bottom:60px; width:420px; height:550px; transform:rotate(-7deg); z-index:1; }
+.mx-image__photo { display:block; width:100%; height:100%; object-fit:contain; object-position:bottom; filter:drop-shadow(0 34px 34px rgba(0,0,0,.24)); }
+.mx-image__chip { position:absolute; left:72px; bottom:84px; z-index:2; padding:14px 26px; border-radius:999px; background:rgba(255,255,255,.9); font-size:24px; font-weight:800; letter-spacing:.04em; color:var(--color-primary); box-shadow:0 8px 24px rgba(0,0,0,.08); }
+.mx-image.no-image .mx-image__visual { display:none; }
+</style>
+<article class="card mx-image role-{{role}} {{imageClass}} {{textureClass}}">
+  <span class="pager">{{page}} / {{total}}</span>
+  <div class="mx-image__bg"><svg class="mx-tex" viewBox="0 0 600 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <filter id="mx-cream-i" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.002 0.012" numOctaves="2" seed="23" result="n"/>
+      <feGaussianBlur in="n" stdDeviation="3.5" result="b"/>
+      <feDiffuseLighting in="b" surfaceScale="9" diffuseConstant="1.05" result="d" style="lighting-color:var(--mx-tint)"><feDistantLight azimuth="235" elevation="55"/></feDiffuseLighting>
+      <feSpecularLighting in="b" surfaceScale="9" specularConstant="1" specularExponent="16" lighting-color="#FFFFFF" result="s"><feDistantLight azimuth="235" elevation="50"/></feSpecularLighting>
+      <feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/>
+      <feComposite in="d" in2="s2" operator="arithmetic" k1="0" k2="1" k3="0.85" k4="0" result="c"/>
+      <feGaussianBlur in="c" stdDeviation="1.2"/>
+    </filter>
+    <g transform="rotate(-32 300 300)"><rect x="-300" y="-300" width="1200" height="1200" filter="url(#mx-cream-i)"/></g>
+  </svg><img class="mx-image__texture" src="{{texture}}" alt=""></div>
+  <div class="mx-image__fade" aria-hidden="true"></div>
+  <div class="mx-image__text">
+    <div class="mx-image__kicker" data-fit>{{badge}}</div>
+    <h1 class="mx-image__title" data-fit>{{title}}</h1>
+    <div class="mx-image__copy" data-fit>{{caption}}</div>
+  </div>
+  <div class="mx-image__chip">{{sectionLabel}}</div>
+  <div class="mx-image__visual"><img class="mx-image__photo" style="{{imageCrop}}" src="{{image}}" alt=""></div>
+</article>

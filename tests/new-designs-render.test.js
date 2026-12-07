@@ -9,6 +9,13 @@ const { loadConfig, designCatalog } = require('../scripts/lib/common');
 
 const NEW = ['타이포', '팝', '연출'];
 
+test('실무: 기준 글자 수·직접 줄바꿈·제품 사진 유무에서도 넘침과 겹침이 없다', async () => {
+  const res = await measure({ fullOnly: true, design: '실무' });
+  assert.equal(res.fontOk, true);
+  assert.ok(res.full.length >= 40, `실무: 점검 경우 ${res.full.length}개`);
+  assert.deepEqual(res.full.filter((x) => !x.ok), []);
+});
+
 for (const design of NEW) {
   test(`${design}: 모든 칸을 기준까지 채워도 넘침·겹침 없음 (역할·사진 있음·없음, 직접 줄바꿈 포함)`, async () => {
     const res = await measure({ fullOnly: true, design });

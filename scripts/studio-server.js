@@ -98,7 +98,6 @@ function createWebServer({ origin, publisherSocket, dataDir, dist = path.join(RO
     try {
       if (req.headers.host !== host) return jsonError(res, 403, '허용한 작업실 주소로 접속해 주세요');
       const pathname = decodeURIComponent(new URL(req.url, origin).pathname);
-      if (pathname === `${API}/figma` || pathname.startsWith(`${API}/figma/`)) return jsonError(res, 404, '없는 API예요');
       if (await studio.handle(req, res)) return;
       sendStatic(req, res, pathname, dist, dataDir);
     } catch {
