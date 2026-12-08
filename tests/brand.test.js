@@ -174,6 +174,9 @@ test('자료로 채우기: 파일 형식·크기 검사, 결과는 양식 칸으
   assert.equal(r.values['사용 방법'], '');
   assert.ok(!('없는 칸' in r.values));
   assert.deepEqual(r.missing, ['사용 방법']);
+  // JSON 뒤에 설명이 붙어도 (괄호 포함) 첫 JSON만 읽음
+  const tail = parseExtractResult('```json\n{"values": {"제품명": "a {b}"}, "missing": [], "warnings": []}\n```\n참고: {추가 설명}', fields);
+  assert.equal(tail.values['제품명'], 'a {b}');
   // 실행은 임시 폴더의 materials/에서만, 끝나면 지움
   let seen = null;
   const out = await extractInput({ files: [{ name: 'a.txt', data: Buffer.from('제품명: 테스트').toString('base64') }], run: (cwd) => {
