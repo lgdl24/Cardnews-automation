@@ -463,6 +463,7 @@ export const pngUrl = (id: string, file: string, v?: number) => `${BASE}/product
 export const aiCardUrl = (id: string, file: string, v?: number) => `${BASE}/products/${encodeURIComponent(id)}/files/ai-card/${file}${v ? `?v=${v}` : ''}`;
 export const aiBgUrl = (id: string, file: string, v?: number) => `${BASE}/products/${encodeURIComponent(id)}/files/ai-bg/${file}${v ? `?v=${v}` : ''}`;
 export const brandShotUrl = (id: string, file: string, v?: number) => `${BASE}/products/${encodeURIComponent(id)}/files/brand/${file}${v ? `?v=${v}` : ''}`;
+export const peopleUrl = (file: string, v?: number) => `${BASE}/people/files/${encodeURIComponent(file)}${v ? `?v=${v}` : ''}`;
 export const imageUrl = (id: string, file: string) => `${BASE}/products/${encodeURIComponent(id)}/files/images/${encodeURIComponent(file)}`;
 
 // ── 로컬 제작 API가 켜져 있는지 (한 번만 확인, 화면 여러 곳에서 공유)

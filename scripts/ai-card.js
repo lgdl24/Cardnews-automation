@@ -17,9 +17,9 @@ const { spawn } = require('child_process');
 const { paths, loadInput, readJson, requireProductId, inheritGroup } = require('./lib/common');
 const { officePreviewOf } = require('./lib/office-preview');
 const { pad, launchBrowser } = require('./lib/card-html');
-const { cardKey, staleTargets, applyAiCards, aiTargets, freshRecord, restoreOfficeTemplates } = require('./lib/ai-cards');
+const { cardKey, staleTargets, applyAiCards, aiTargets, freshRecord, restoreOfficeTemplates, fullSeries } = require('./lib/ai-cards');
+const { materialPages } = require('./lib/product-material');
 const { stampProduct } = require('./lib/ai-disclosure');
-const { STYLE_FILES, styleRefOf } = require('./lib/ai-style-reference');
 
 const BASE = 1024; // AI에 주는 바탕 크기
 const FINAL = 1080;
@@ -52,17 +52,22 @@ const HANDS_RULE = 'You may show one cropped close-up of hands or a small skin a
 
 // 브랜드 실제 카드 참고 (AI_STYLE_REFS 폴더, 저장소 밖). 장마다 가까운 실제 카드 한 장을 첨부해 사진·글자 문법을 맞춤
 // 폴더에 kind 이름 파일(office-1.png …)이 있으면 그걸, 없으면 아래 기본 이름을 씀 (닥터멜락신 공식 인스타, 2026-12-07)
-// 브랜드 참고 모드의 제품 자리: 실제 카드처럼 제품을 크게 (화면 높이의 70~80%)
+// 공유 도우미는 카드별 명시 파일과 기존 이름을 같은 우선순위로 찾습니다.
+const { STYLE_FILES, styleRefOf } = require('./lib/ai-style-reference');
 const STYLE_BOX = {
   'office-1': { h: 0.8, cx: 0.64, bottom: 0.96, maxw: 0.5 },
-  'office-2': { h: 0.72, cx: 0.3, bottom: 0.96, maxw: 0.44 },
+  // main의 제품 잠금 실험에서 안정적으로 통과한 위치를 유지합니다.
+  'office-2': { h: 0.8, cx: 0.64, bottom: 0.96, maxw: 0.5 },
 };
+
+// 장 역할만 정하고, 장면·구도·글자 자리는 제품 핵심 소구점에서 정한 아트 디렉션을 따름 (표지가 정하고 2~5장은 이어받음)
+//   (예전엔 버블·구슬, 글자 자리까지 고정해서 어떤 제품이든 같은 틀로 나옴 → 2026-12-08 시연 제품 피드백)
 const STYLE_LAYOUT = {
-  'office-1': 'hero cover. Let the locked large product and its perspective dominate. Use the attached style reference to choose either a luminous studio field or a rich material scene; do not force bubbles into a clean reference. Keep the lower-left text block compact, with a quiet reading area and believable contact shadow.',
-  'office-2': 'feature spread. Change the camera distance and visual weight from the cover while preserving the locked product. Show one convincing material surface or reflection from the reference, with the text upper right. Do not repeat a pile of spheres just because the cover used one.',
-  'office-3': 'ingredient/material spread. Use a close crop of one tactile material with directional ridges and soft specular highlights, alongside a quiet information area. It may be immersive when the attached reference is immersive; preserve clear separation between short ingredient names and their supplied descriptions.',
-  'office-4': 'usage/detail spread. Use a different scale or flow direction from card 3: a single viscous ribbon, meniscus or calm material edge suggested by the reference. Keep the supplied steps or details clearly separated on an optically quiet area. Do not invent a step, measurement, icon or extra word.',
-  'office-5': 'closing. Echo the cover palette and lighting with a stronger tonal field and a compact lower-left text block. Use beads or capsules only when they appear in the attached style reference, as abstract scenery, and never describe them as actual ingredients or efficacy evidence.',
+  'office-1': 'cover. The big product is the hero, with a real soft shadow, inside a scene that shows the key selling point at a glance. This card sets the art direction for the whole series.',
+  'office-2': 'answer card. The big product again, now with its formula or the situation it solves (a swatch, a pour, a drop, or the moment the selling point describes). Never place anything in front of the product.',
+  'office-3': 'proof card. A full-bleed photograph of what makes the selling point true: the real formula texture, or the key ingredient in natural form, as the product material describes.',
+  'office-4': 'how-to card. A full-bleed photograph of the moment or routine of use the material describes, without people. The text items form a short list, each with its first words bold.',
+  'office-5': 'closing card. A calm, full-bleed scene that echoes the cover and leaves the selling point as the last impression.',
 };
 
 const MATERIAL_DIRECTION = `Art direction from the observed Dr.Melaxin carousel and reel frames:
@@ -71,32 +76,73 @@ const MATERIAL_DIRECTION = `Art direction from the observed Dr.Melaxin carousel 
 - Material highlights should be broad and physically coherent, with subtle irregularity and a believable meniscus. Avoid chrome-like plastic cream, cartoon foam, floating stock props, radial halos and confetti.
 - Use the reference's balance of neutral tones and one line accent. Keep actual package colors unchanged. Do not tint a cream or liquid to match the accent or claim its generated appearance is the real product texture.
 - Separate an unboxed small kicker, a compact bold Korean sans-serif headline and a lighter supporting line. Give only one key phrase visual emphasis; never invent a new claim, name, number or decorative word.
+- Use beads or capsules only when they appear in the attached style reference and the product material supports them.
 - Reference imagery supplies art direction only. Do not transfer its text, logo, product, person, before/after, ingredient or scientific claims into this card.`;
 
-function buildStylePrompt(kind, copy, withProduct, hasReference) {
-  const order = [withProduct && 'the locked product photo', 'the brand style reference', hasReference && 'the cover of this series'].filter(Boolean);
+
+// 소구점별 아트 디렉션 예시 (GPT가 고르는 방향을 보여 주는 것뿐, 그대로 고르라는 목록은 아님)
+const ART_DIRECTION = `Art direction: first decide one art direction that expresses this product's key selling point, then keep it for the whole series. It covers the setting, the light and time of day, the camera angle and distance, how much empty space there is, and where the text block sits (choose the calmest area of that composition: upper left, lower left, top center, or a clean side band). Let the selling point choose, for example:
+- a busy morning routine → bright directional morning light, a clean bathroom or vanity counter, crisp and quick-feeling
+- calm or gentle care for sensitive skin → soft diffused light, quiet neutral tones, a lot of breathing space, linen and natural grain
+- a quick touch-up during the day → tight close-up framing, glossy highlights, a compact on-the-go setting
+- moisture right after a shower → steam, water droplets, warm towels, bathroom tiles
+- a hero ingredient → that ingredient shown big and real as the main visual
+Different products must end up with clearly different compositions, not the same template in new colors.`;
+
+// 제품 무드: 카테고리·설명·특징·사진 설명 (원문 그대로, 장면 소품을 고르는 데만 씀. 카드 글자로 쓰지 않음)
+function keyPoint(info) {
+  const first = [].concat(info['주요 특징'] || []).flatMap((x) => String(x).split('\n')).map((x) => x.replace(/^\s*[-*]\s*/, '').trim()).find(Boolean);
+  return first || '';
+}
+
+function productMood(input) {
+  if (!input) return '';
+  const info = input.info || {};
+  const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const lines = [
+    info['제품명'] && `- product: ${clip(info['제품명'], 60)}`,
+    info['카테고리'] && `- category: ${clip(info['카테고리'], 40)}`,
+    // 자료 읽기가 '주요 특징' 맨 위에 자료가 가장 앞세우는 문장(핵심 소구점)을 둠 (extract-input.js)
+    keyPoint(info) && `- key selling point: ${clip(keyPoint(info), 160)}`,
+    info['제품 설명'] && `- description: ${clip(info['제품 설명'], 200)}`,
+    info['주요 특징'] && `- key facts: ${clip(info['주요 특징'], 300)}`,
+    ...(input.images || []).filter((i) => i.kind === '제품' && i.desc).slice(0, 2).map((i) => `- product photo: ${clip(i.desc, 80)}`),
+  ].filter(Boolean);
+  return lines.join('\n');
+}
+
+// 두 참고의 역할을 나눔: 제품 자료판(제품 컷·PDF 페이지) = 이 제품만의 무드, 닥터멜락신 실제 카드 = 카드뉴스 문법·완성도
+function buildStylePrompt(kind, copy, withProduct, hasReference, mood = '', hasMaterial = false) {
+  const order = [withProduct && 'the locked product photo', hasMaterial && 'the product material board (this product\'s own photo and the pages of its PDF)', 'the brand style reference', hasReference && 'the cover of this series'].filter(Boolean);
   const files = order.map((name, i) => `Attachment ${i + 1} is ${name}.`).join(' ');
   const product = withProduct
     ? 'Keep the product exactly where it is in the product photo: same position, size, silhouette, colors and label. Do not redraw, duplicate, move or cover it, and keep text and props away from it.'
     : 'Do not draw any bottle, jar, tube, package, logo or person.';
-  const cover = hasReference ? 'Keep the same palette, lighting and type style as the cover of this series.' : '';
+  const cover = hasReference ? 'Follow the art direction, palette, lighting, text position and type style of the cover of this series, with a different scene for this card\'s role.' : ART_DIRECTION;
+  const source = hasMaterial
+    ? 'The product material board decides the mood. Study the product cut and the PDF pages: the package colors, the brand accent color, any photos, and what the pages say about the product concept, its key ingredient, its texture and the scene or moment the brand wants to show. Build every scene from that, so this series clearly belongs to this product and could not be mistaken for another brand\'s (for example a shower and towel moment for a body milk used on wet skin, the real key ingredient in natural form, the morning routine the brief describes). If the material has a signature look (a background color, a set, a light quality, a styling of the formula), carry it into the card. The pages are source material only: never copy their text, logos, layout boxes or white document look, and never show the pages themselves.'
+    : 'Read the mood from the product photo and the product facts below.';
   return `$imagegen Create one square card for a five-card skincare Instagram carousel. Save only ./out.png.
 ${files}
 ${product}
-Match the attached brand reference's photographic scale, material, lighting, scene density and text placement. Preserve its balance of calm and rich areas rather than filling all whitespace.
+${source}
 ${MATERIAL_DIRECTION}
-Color: use one accent family observed in the product and reference, with neutral supporting tones. Saturation can be strong in a material scene and restrained in a studio scene; do not force a uniform colored wash.
+Product mood (source material, for choosing the scene only; never write these words on the card):
+${mood || '- not given: read the mood from the product photo and the approved words'}
+Build the scene from this product's own world: its real formula texture (oil, lotion, cream, gel, foam, powder…), its key ingredients in natural form (flowers, seeds, fruit, leaves…), the feel of its package (color, material, finish) and the moment it is used. Choose props that fit this product; do not use bubbles, spheres or beads unless the product material or facts point to them.
+The brand style reference gives only the card-news grammar, not the mood: high-end commercial photography, a frame full from edge to edge, one bold point color, small precise type and a compact text block. It must never look like an empty white page or a plain template. Do not copy its words, product, logo, people, props or colors.
+Color: take the palette from ${hasMaterial ? 'the product material board (package and PDF pages)' : 'the product\'s package'}. Its main color is the single point color; the rest stays in harmonious tones of that material. No unrelated colors.
 This card is the ${STYLE_LAYOUT[kind]}
 ${cover}
-Typography like the reference: small and precise, never poster-sized. A small kicker line, a bold modern Korean sans-serif headline where only the key word is in the point color, and a small gray line under it. Keep the whole text block compact, left-aligned and under a third of the card.
-Use a coherent photographic scene with no cartoon 3D, decorative icons, repeated panels or extra products. Do not imitate the reference's people or clinical comparisons.
+Typography like the reference: small and precise, never poster-sized. A small kicker line, a bold modern Korean sans-serif headline where only the key word is in the point color, and a small line under it. Keep the whole text block compact, under a third of the card, in the place the art direction chose, never over the product.
+It must look photographed, not generated: no illustrations, no flat vector shapes, no cartoon 3D, no icons, no frames or boxes, no other products or packages, no people or hands.
 Typeset only these exact approved words. Preserve spelling and do not add claims, numbers, people, healthcare imagery, logos or other text:
 ${textLines(copy, { kicker: true })}
 Use the image tool for the image and reply only with ./out.png.`;
 }
 
-function buildOfficePrompt(kind, copy, withProduct, hasReference, hasStyle = false) {
-  if (hasStyle && STYLE_LAYOUT[kind]) return buildStylePrompt(kind, copy, withProduct, hasReference);
+function buildOfficePrompt(kind, copy, withProduct, hasReference, hasStyle = false, mood = '', hasMaterial = false) {
+  if (hasStyle && STYLE_LAYOUT[kind]) return buildStylePrompt(kind, copy, withProduct, hasReference, mood, hasMaterial);
   const hands = HANDS_SCENE.has(kind);
   const source = withProduct
     ? 'The first attachment is the locked original product photo. Preserve its exact position, size, silhouette, material color and label; keep text and effects away from it.'
@@ -176,6 +222,11 @@ function lockScore({ ai, aw, orig, mask, w, h, pad: P }) {
   return { ok, diff, shift: [best.dx, best.dy] };
 }
 
+// 옮겨진 제품 허용: 모양·색은 같고(차이 기준 그대로) 이동이 검사 범위 안쪽(가장자리 값이면 더 멀리 갔을 수 있어 제외)
+function movedOk({ diff, shift }) {
+  return diff <= LOCK.maxDiff && Math.abs(shift[0]) < LOCK.search && Math.abs(shift[1]) < LOCK.search;
+}
+
 // codex 출력에서 생성된 이미지 경로 (Codex가 결과를 따로 손대도 AI 원본으로 검사)
 // 찾는 순서: 출력에 적힌 경로 → 작업 폴더 out.png → Codex 생성 이미지 폴더
 // 서버 격리 실행(bwrap)이 막히면 Codex가 경로도 out.png도 못 남겨서, 이미지는 생성 폴더에만 있어요
@@ -233,11 +284,11 @@ function codexImageEnv(env = process.env) {
   return Object.fromEntries(allow.filter((key) => env[key] !== undefined).map((key) => [key, env[key]]));
 }
 
-function runCodex(cwd, prompt, timeoutSec, { image = 'base.png', style = null, reference = null, env = process.env } = {}) {
+function runCodex(cwd, prompt, timeoutSec, { image = 'base.png', material = null, style = null, reference = null, env = process.env } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
     const bin = defaultCodexBin(env);
-    const args = ['exec', '--skip-git-repo-check', '-s', 'workspace-write', ...[image, style, reference].filter(Boolean).flatMap((file) => ['-i', file])];
+    const args = ['exec', '--skip-git-repo-check', '-s', 'workspace-write', ...[image, material, style, reference].filter(Boolean).flatMap((file) => ['-i', file])];
     // .js면 node로 실행 (Windows는 .js를 직접 실행하지 못함)
     const [cmd, cmdArgs] = /\.[cm]?js$/i.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
     const child = spawn(cmd, cmdArgs, { cwd, env });
@@ -298,6 +349,16 @@ window.lockData = async (cut, gen, box, pad) => {
   const enc = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
   return { ai: enc(new Uint8Array(region.buffer)), orig: enc(new Uint8Array(pd.buffer)), mask: enc(m) };
 };
+// 제품 자료판: 제품 컷과 PDF 페이지를 높이 맞춰 한 줄로 (흰 여백). AI가 이 제품만의 색·배경·소품을 보게 함
+window.makeBoard = async (srcs) => {
+  const H = 900, G = 24; const imgs = []; for (const s of srcs) imgs.push(await loadImg(s));
+  const ws = imgs.map((i) => Math.round(i.naturalWidth * H / i.naturalHeight));
+  let W = ws.reduce((a, b) => a + b, 0) + G * (imgs.length + 1); const k = Math.min(1, 2400 / W);
+  const c = canvasOf(Math.round(W * k), Math.round((H + 2 * G) * k)); const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  let x = G; imgs.forEach((i, n) => { g.drawImage(i, x * k, G * k, ws[n] * k, H * k); x += ws[n] + G; });
+  return toB64(c);
+};
 window.finalize = async (cut, gen, box) => {
   const F = ${FINAL}; const c = canvasOf(F, F); const g = c.getContext('2d');
   g.drawImage(await loadImg(gen), 0, 0, F, F);
@@ -309,11 +370,12 @@ function scaleBox(b, k) {
   return { x: Math.round(b.x * k), y: Math.round(b.y * k), w: Math.round(b.w * k), h: Math.round(b.h * k) };
 }
 
-async function makeCard({ page, card, kind, cut, dir, pdir, office, reference, tries, timeoutSec, log }) {
+async function makeCard({ page, card, kind, cut, dir, pdir, office, reference, mood = '', material = null, tries, timeoutSec, log }) {
   const style = office ? styleRefOf(kind) : null;
+  if (!style) material = null; // 자료판은 브랜드 참고 요청문만 설명함
   const box = cut && productBox(kind, cut.w, cut.h, BASE, (style && STYLE_BOX[kind]) || LAYOUT[kind]);
   const finalBox = box && scaleBox(box, FINAL / BASE);
-  const prompt = office ? buildOfficePrompt(kind, card.copy || {}, Boolean(cut), Boolean(reference), Boolean(style)) : buildPrompt(kind, card.copy || {});
+  const prompt = office ? buildOfficePrompt(kind, card.copy || {}, Boolean(cut), Boolean(reference), Boolean(style), mood, Boolean(material)) : buildPrompt(kind, card.copy || {});
   const record = { no: card.no, kind, key: cardKey(card, pdir), ok: false, file: null, text_checked: false, tries: [] };
   for (let t = 1; t <= tries; t++) {
     const cwd = path.join(dir, 'work', `card-${pad(card.no)}-try${t}`);
@@ -322,9 +384,10 @@ async function makeCard({ page, card, kind, cut, dir, pdir, office, reference, t
     if (cut) fs.writeFileSync(path.join(cwd, 'base.png'), Buffer.from(await page.evaluate(([c, b, s]) => window.makeBase(c, b, s), [cut.b64, box, BASE]), 'base64'));
     if (reference) fs.copyFileSync(reference, path.join(cwd, 'reference.png'));
     if (style) fs.copyFileSync(style, path.join(cwd, 'style.png'));
+    if (material) fs.writeFileSync(path.join(cwd, 'material.png'), Buffer.from(material, 'base64'));
     fs.writeFileSync(path.join(cwd, 'prompt.txt'), prompt);
     log(`  ${card.no}번 ${t}차 생성 중… (보통 1~2분)`);
-    const r = await runCodex(cwd, prompt, timeoutSec, { image: cut ? 'base.png' : null, style: style ? 'style.png' : null, reference: reference ? 'reference.png' : null, env: office ? codexImageEnv() : process.env });
+    const r = await runCodex(cwd, prompt, timeoutSec, { image: cut ? 'base.png' : null, material: material ? 'material.png' : null, style: style ? 'style.png' : null, reference: reference ? 'reference.png' : null, env: office ? codexImageEnv() : process.env });
     const gen = generatedPath(r.out, cwd);
     const attempt = { try: t, sec: r.sec, exit: r.code };
     if (!gen) {
@@ -345,12 +408,15 @@ async function makeCard({ page, card, kind, cut, dir, pdir, office, reference, t
           ai: Buffer.from(d.ai, 'base64'), aw: finalBox.w + 2 * P, orig: Buffer.from(d.orig, 'base64'),
           mask: Buffer.from(d.mask, 'base64'), w: finalBox.w, h: finalBox.h, pad: P,
         });
+        // 브랜드 참고 모드: GPT가 장면에 맞춰 제품을 조금 옮기면(검사 범위 안) 원본 제품을 옮긴 자리에 그대로 덮음
+        if (style && !score.ok) score.ok = movedOk(score);
         Object.assign(attempt, score);
         log(`  ${card.no}번 ${t}차: 제품 ${score.ok ? '유지' : '어긋남'} (차이 ${score.diff}, 이동 ${score.shift.join(',')})`);
         if (!score.ok) continue;
       }
       const file = `card-${pad(card.no)}.png`;
-      const result = await page.evaluate(([c, g, b]) => window.finalize(c, g, b), [cut?.b64, src, finalBox]);
+      const placed = cut && attempt.shift ? { ...finalBox, x: finalBox.x + attempt.shift[0], y: finalBox.y + attempt.shift[1] } : finalBox;
+      const result = await page.evaluate(([c, g, b]) => window.finalize(c, g, b), [cut?.b64, src, placed]);
       fs.writeFileSync(path.join(dir, file), Buffer.from(result, 'base64'));
       Object.assign(record, { ok: true, file });
     } catch (error) {
@@ -364,12 +430,28 @@ async function makeCard({ page, card, kind, cut, dir, pdir, office, reference, t
   return record;
 }
 
+// 제품 자료판 재료: 제품 사진 원본(배경째) + PDF 페이지 그림 (reference/page-NN). 하나도 없으면 null
+function materialSources(pdir, photo) {
+  const files = [photo && path.join(pdir, 'images', photo), ...materialPages(pdir)].filter((f) => f && fs.existsSync(f));
+  return files.map((f) => `data:${/\.png$/i.test(f) ? 'image/png' : 'image/jpeg'};base64,${fs.readFileSync(f).toString('base64')}`);
+}
+async function materialBoard(page, pdir, photo) {
+  const srcs = materialSources(pdir, photo);
+  if (!srcs.length) return null;
+  try {
+    return await page.evaluate((list) => window.makeBoard(list), srcs);
+  } catch {
+    return null;
+  }
+}
+
 async function run(id, { only = null, staleOnly = false, tries = 3, log = console.log } = {}) {
   const pdir = paths.product(id);
   const data = readJson(path.join(pdir, 'cards.json'));
   if (!['copy', 'approved'].includes(data.stage)) throw new Error(`문구 작업 뒤에 쓸 수 있어요 (지금 단계: ${data.stage})`);
   const cards = data.cards || [];
-  const office = officePreviewOf(pdir)?.pdf === true;
+  // 전체 장을 한 세트로: 오피스 PDF 제작, 또는 닥터멜락신 참고 5장 (scripts/lib/style-refs.js)
+  const office = fullSeries(pdir);
   if (office && data.stage === 'approved') throw new Error('승인한 카드 세트의 이미지는 다시 만들 수 없어요.');
   const apply = () => {
     const result = applyAiCards(pdir, cards);
@@ -393,10 +475,15 @@ async function run(id, { only = null, staleOnly = false, tries = 3, log = consol
   const prev = fs.existsSync(reportFile) ? readJson(reportFile) : { cards: [] };
   if (office && !freshRecord(pdir, cards[0], prev) && list[0][0].no !== cards[0].no) list.unshift(targets[0]);
   if (officePreviewOf(pdir)) restoreOfficeTemplates(pdir, prev);
-  const officePhoto = office ? loadInput(id)?.images.find((image) => image.kind === '제품' && image.usage === '가능')?.file : null;
+  const input = loadInput(id);
+  const mood = office ? productMood(input) : '';
+  const officePhoto = office
+    ? input?.images.find((image) => image.kind === '제품' && image.usage === '가능')?.file || cards.find((c) => c.image)?.image
+    : null;
   const timeoutSec = Number(process.env.AI_CARD_TIMEOUT || 360);
   const browser = await launchBrowser();
   const results = [];
+  let material;
   try {
     const page = await browser.newPage();
     await page.setContent('<!doctype html><title>ai-card</title>');
@@ -417,7 +504,8 @@ async function run(id, { only = null, staleOnly = false, tries = 3, log = consol
         cut = await page.evaluate((s) => window.cutout(s), `data:${mime};base64,${fs.readFileSync(imgFile).toString('base64')}`);
       }
       const reference = cover ? path.join(dir, cover.file) : null;
-      const result = await makeCard({ page, card, kind, cut, dir, pdir, office, reference, tries, timeoutSec, log });
+      if (office && material === undefined) material = await materialBoard(page, pdir, officePhoto);
+      const result = await makeCard({ page, card, kind, cut, dir, pdir, office, reference, mood, material, tries, timeoutSec, log });
       results.push(result);
       prev.cards = [...prev.cards.filter((c) => c.no !== result.no), result].sort((a, b) => a.no - b.no);
       fs.writeFileSync(reportFile + '.tmp', JSON.stringify({ product_id: id, made_at: new Date().toISOString(), lock: LOCK, cards: prev.cards }, null, 2) + '\n');
@@ -445,4 +533,4 @@ if (require.main === module) {
     .catch((e) => { console.error(`[오류] ${e.message}`); process.exit(2); });
 }
 
-module.exports = { buildPrompt, buildOfficePrompt, buildStylePrompt, styleRefOf, STYLE_FILES, HANDS_SCENE, textLines, defaultCodexBin, codexImageEnv, runCodex, productBox, lockScore, generatedPath, LAYOUT, LOCK, PAGE_FNS, run };
+module.exports = { buildPrompt, buildOfficePrompt, buildStylePrompt, productMood, materialSources, styleRefOf, STYLE_FILES, movedOk, HANDS_SCENE, textLines, defaultCodexBin, codexImageEnv, runCodex, productBox, lockScore, generatedPath, LAYOUT, LOCK, PAGE_FNS, run };

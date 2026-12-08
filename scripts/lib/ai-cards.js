@@ -10,11 +10,19 @@ const { samePng } = require('./ai-disclosure');
 const fs = require('fs');
 const path = require('path');
 
+const { brandSeries } = require('./style-refs');
+const { materialPages } = require('./product-material');
+
 const pad = (n) => String(n).padStart(2, '0');
+
+// 전체 장을 한 세트로 GPT가 그리는지: 오피스 PDF 제작, 또는 닥터멜락신 참고 5장(style-refs.js)
+function fullSeries(productDir) {
+  return Boolean(productDir) && (officePreviewOf(productDir)?.pdf === true || brandSeries(productDir));
+}
 
 function aiTargets(cards, productDir) {
   const list = cards || [];
-  if (productDir && officePreviewOf(productDir)?.pdf === true) return list.map((c) => c.no);
+  if (fullSeries(productDir)) return list.map((c) => c.no);
   const first = list[0];
   const last = list[list.length - 1];
   return [first, last].filter((c, i, arr) => c && arr.indexOf(c) === i).map((c) => c.no);
@@ -23,7 +31,7 @@ function aiTargets(cards, productDir) {
 function cardKey(card, productDir) {
   const body = JSON.stringify({ copy: card.copy || {}, image: card.image || null, template: card.template || null });
   const hash = crypto.createHash('sha1').update(body);
-  if (productDir && officePreviewOf(productDir)?.pdf === true) {
+  if (fullSeries(productDir)) {
     hash.update(`office-series-v1:${card.no}:${card.role}`);
     // 아트 디렉션·실제 참고 이미지가 바뀌면 --stale도 재생성 대상으로 인식. 기존 파일·승인은 지우지 않음.
     hash.update(fs.readFileSync(path.join(__dirname, '..', 'ai-card.js')));
@@ -31,6 +39,8 @@ function cardKey(card, productDir) {
     const { styleRefOf } = require('./ai-style-reference');
     const style = styleRefOf(`office-${card.no}`);
     if (style) hash.update(fs.readFileSync(style));
+    if (brandSeries(productDir)) hash.update('drmx-style-v4'); // v2: 장면을 제품 무드에서 고름, v3: 제품 자료판(제품 컷·PDF 페이지) 첨부, v4: 소구점에서 아트 디렉션·글자 자리
+    for (const page of materialPages(productDir)) hash.update(fs.readFileSync(page));
     const cover = JSON.parse(fs.readFileSync(path.join(productDir, 'cards.json'), 'utf8')).cards[0];
     hash.update(JSON.stringify(cover?.copy || {}));
     if (cover && cover.no !== card.no) {
@@ -129,4 +139,4 @@ function appliedNumbers(productDir, cards) {
   });
 }
 
-module.exports = { aiTargets, cardKey, readReport, freshRecord, staleTargets, applyAiCards, appliedNumbers, restoreOfficeTemplates };
+module.exports = { fullSeries, aiTargets, cardKey, readReport, freshRecord, staleTargets, applyAiCards, appliedNumbers, restoreOfficeTemplates };

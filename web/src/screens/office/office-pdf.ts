@@ -6,6 +6,8 @@ export interface OfficePdfDraft {
   filename: string;
   values: ProductValues;
   image: ProductImage | null;
+  /** PDF 앞쪽 페이지 그림(base64 JPG). AI 카드 무드 참고용 */
+  pages?: string[];
   ideas?: OfficePdfIdeas;
   warnings: string[];
   saved?: boolean;
@@ -25,14 +27,16 @@ export function base64(file: Blob) {
 }
 
 export async function readOfficePdf(file: File): Promise<OfficePdfDraft> {
-  const photos = import('./office-pdf-image').then(({ embeddedProductPhoto }) => embeddedProductPhoto([file])).catch(() => null);
+  const pdfImages = import('./office-pdf-image');
+  const photos = pdfImages.then(({ embeddedProductPhoto }) => embeddedProductPhoto([file])).catch(() => null);
+  const pages = pdfImages.then(({ pdfPagePictures }) => pdfPagePictures(file)).catch(() => []);
   const result = await studioFetch<ExtractResult>('/extract', {
     method: 'POST', body: { office_pdf: true, files: [{ name: file.name.normalize('NFC'), data: await base64(file) }] },
   });
   const values = textValues(result.values);
   values['콘텐츠 목적'] ||= '제품 소개';
   return { id: `pdf-${crypto.randomUUID().slice(0, 13)}`, filename: file.name, values, warnings: result.warnings,
-    image: await photos, ideas: result.office_ideas };
+    image: await photos, pages: await pages, ideas: result.office_ideas };
 }
 
 export function reviewSavedPdf(product: ProductDetail, corrected = false): OfficePdfDraft {
@@ -53,7 +57,7 @@ export async function submitOfficePdf(draft: OfficePdfDraft, form: FormDef) {
     if (!response.ok) throw new Error('기존 사진을 읽을 수 없어요. 제품 사진을 다시 골라 주세요.');
     image = { ...image, data: await base64(await response.blob()) };
   }
-  const body = productInputBody(form, draft.id, draft.values, image ? [image] : []);
+  const body = { ...productInputBody(form, draft.id, draft.values, image ? [image] : []), ...(draft.pages?.length ? { reference_pages: draft.pages } : {}) };
   const path = `/products/${encodeURIComponent(draft.id)}`;
   if (draft.saved) return studioFetch<ProductDetail>(`${path}/office-resume`, { method: 'POST', body });
   try {

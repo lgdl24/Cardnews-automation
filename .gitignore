@@ -1,6 +1,8 @@
 node_modules/
 products/*/output/
 products/*/.job.json
+# PDF 페이지 그림 (AI 카드 무드 참고용, 실제 브랜드 자료라 올리지 않음)
+products/*/reference/
 products/.ig-publish-locks/
 # 후기 리뉴얼 제안 기록·후기 캡처 (작업실 전용, 저장소에 올리지 않음)
 products/.review-renewal/
@@ -25,3 +27,4 @@ eval/inputs/eval-toneup-purple/
 
 # 3~4장 인물 사진 묶음(사진·사용권 기록): 각자 컴퓨터에만 둬요 (#152)
 /people/
+products/.people/

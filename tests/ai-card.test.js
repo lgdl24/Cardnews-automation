@@ -4,7 +4,101 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { buildPrompt, buildOfficePrompt, productBox, lockScore, generatedPath, defaultCodexBin, LOCK } = require('../scripts/ai-card');
+// 이 PC에 닥터멜락신 참고 폴더(~/cardnews-refs/drmelaxin)가 있어도 기존 동작(첫·마지막 장)으로 시험. 참고 5장은 아래 따로 확인
+process.env.AI_STYLE_REFS = 'off';
+const { buildPrompt, buildOfficePrompt, buildStylePrompt, productMood, materialSources, styleRefOf, movedOk, productBox, lockScore, generatedPath, defaultCodexBin, LOCK } = require('../scripts/ai-card');
+const { styleRefsDir, brandSeries } = require('../scripts/lib/style-refs');
+const { materialPages, writeMaterialPages } = require('../scripts/lib/product-material');
+
+test('닥터멜락신 참고: 폴더가 있고 묶음이 실무거나 미정이면 5장, 입력 무드·브랜드 URL이면 아님', () => {
+  const refs = fs.mkdtempSync(path.join(os.tmpdir(), 'refs-'));
+  fs.writeFileSync(path.join(refs, 'office-3.png'), 'x');
+  const env = { AI_STYLE_REFS: refs };
+  assert.equal(styleRefsDir({ AI_STYLE_REFS: 'off' }), null);
+  assert.equal(styleRefsDir(env), refs);
+  assert.equal(styleRefOf('office-3', refs), path.join(refs, 'office-3.png'), '폴더의 kind 이름 파일이 먼저');
+  assert.equal(styleRefOf('office-4', refs), null);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prod-'));
+  const input = (cond) => fs.writeFileSync(path.join(dir, 'input.md'), `# 제품 정보\n\n## 제품명\n시험\n\n# 제작 조건\n\n${cond}`);
+  const cards = (design) => fs.writeFileSync(path.join(dir, 'cards.json'), JSON.stringify({ stage: 'copy', ...(design ? { design: { id: design, selected_by: 'claude', reason: '시험' } } : {}), cards: [] }));
+  input(''); cards('실무');
+  assert.equal(brandSeries(dir, env), true, '실무 묶음');
+  cards(null);
+  assert.equal(brandSeries(dir, env), true, '묶음 미정(기본)');
+  assert.equal(brandSeries(dir, { AI_STYLE_REFS: 'off' }), false, '참고 폴더 없음');
+  cards('프리미엄');
+  assert.equal(brandSeries(dir, env), false, '사람이 다른 묶음을 고름');
+  input('## 브랜드 URL\nhttps://example.com\n'); cards(null);
+  assert.equal(brandSeries(dir, env), false, '브랜드 URL은 브랜드 무드');
+});
+
+test('닥터멜락신 참고 요청문: 첨부 순서·꽉 찬 실사 장면·승인 문구만', () => {
+  const p = buildStylePrompt('office-2', { title: '보라빛으로\n화사하게' }, true, true);
+  assert.match(p, /Attachment 1 is the locked product photo\. Attachment 2 is the brand style reference\. Attachment 3 is the cover/);
+  assert.match(p, /never look like an empty white page/);
+  assert.match(p, /Do not copy its words, product, logo, people, props or colors/);
+  assert.match(p, /do not use bubbles, spheres or beads unless/);
+  assert.match(p, /headline \(2 lines\):\n {4}보라빛으로\n {4}화사하게/);
+  assert.doesNotMatch(buildStylePrompt('office-3', { title: 'a' }, false, false), /Attachment 2|locked product/);
+  assert.match(buildOfficePrompt('office-3', { title: 'a' }, false, false, true), /brand style reference/);
+  assert.doesNotMatch(buildOfficePrompt('office-3', { title: 'a' }, false, false, false), /brand style reference/);
+});
+
+test('제품 무드: 입력의 카테고리·설명·특징·제품 사진 설명으로 장면을 고르게 함', () => {
+  const input = {
+    info: { 제품명: '시험 클렌징 오일', 카테고리: '클렌징', '제품 설명': '카모마일 오일이 메이크업을 녹여요', '주요 특징': '- 물에 닿으면 유화' },
+    images: [{ file: 'a.jpg', desc: '투명 병 오일', kind: '제품' }, { file: 'b.jpg', desc: '모델 사진', kind: '분위기' }],
+  };
+  const mood = productMood(input);
+  assert.match(mood, /- product: 시험 클렌징 오일/);
+  assert.match(mood, /- category: 클렌징/);
+  assert.match(mood, /- key selling point: 물에 닿으면 유화/, '주요 특징 첫 줄이 핵심 소구점');
+  assert.match(buildStylePrompt('office-1', { title: 'a' }, true, false, mood), /Art direction: first decide one art direction that expresses this product's key selling point/);
+  assert.match(buildStylePrompt('office-2', { title: 'a' }, true, true, mood), /Follow the art direction, palette, lighting, text position/);
+  assert.doesNotMatch(buildStylePrompt('office-2', { title: 'a' }, true, true, mood), /Art direction: first decide/, '2~5장은 표지를 따름');
+  assert.match(mood, /- key facts: - 물에 닿으면 유화/);
+  assert.match(mood, /- product photo: 투명 병 오일/);
+  assert.doesNotMatch(mood, /모델 사진/);
+  assert.equal(productMood(null), '');
+  const p = buildOfficePrompt('office-3', { title: 'a' }, false, false, true, mood);
+  assert.match(p, /Product mood[^\n]*\n- product: 시험 클렌징 오일/);
+  assert.match(buildStylePrompt('office-3', { title: 'a' }, false, false), /not given: read the mood from the product photo/);
+});
+
+test('제품 자료판: PDF 페이지 저장·읽기, 요청문은 자료판이 무드·브랜드 참고는 문법만', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mat-'));
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
+  writeMaterialPages(dir, [jpg, jpg]);
+  assert.deepEqual(materialPages(dir).map((f) => path.basename(f)), ['page-01.jpg', 'page-02.jpg']);
+  writeMaterialPages(dir, [jpg]);
+  assert.equal(materialPages(dir).length, 1, '새로 받으면 이전 페이지를 바꿈');
+  assert.throws(() => writeMaterialPages(dir, [Buffer.from('nope').toString('base64')]), /PNG·JPG/);
+  assert.throws(() => writeMaterialPages(dir, [jpg, jpg, jpg, jpg]), /3장까지/);
+  writeMaterialPages(dir, []);
+  assert.deepEqual(materialPages(dir), []);
+
+  fs.mkdirSync(path.join(dir, 'images'));
+  fs.writeFileSync(path.join(dir, 'images', 'main.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  writeMaterialPages(dir, [jpg]);
+  const srcs = materialSources(dir, 'main.png');
+  assert.equal(srcs.length, 2);
+  assert.match(srcs[0], /^data:image\/png;base64,/);
+  assert.match(srcs[1], /^data:image\/jpeg;base64,/);
+  assert.deepEqual(materialSources(fs.mkdtempSync(path.join(os.tmpdir(), 'none-')), null), []);
+
+  const p = buildStylePrompt('office-1', { title: 'a' }, true, false, '', true);
+  assert.match(p, /Attachment 1 is the locked product photo\. Attachment 2 is the product material board[^.]*\. Attachment 3 is the brand style reference\./);
+  assert.match(p, /product material board decides the mood/);
+  assert.match(p, /gives only the card-news grammar, not the mood/);
+  assert.match(p, /palette from the product material board/);
+  assert.doesNotMatch(buildStylePrompt('office-1', { title: 'a' }, true, false), /material board/);
+});
+
+test('옮겨진 제품: 모양·색이 같고 검사 범위 안쪽 이동이면 허용, 가장자리·색 차이는 거절', () => {
+  assert.equal(movedOk({ diff: 7.4, shift: [-8, -2] }), true);
+  assert.equal(movedOk({ diff: 7.4, shift: [-12, -LOCK.search] }), false, '검사 범위 끝이면 더 멀리 갔을 수 있음');
+  assert.equal(movedOk({ diff: LOCK.maxDiff + 1, shift: [0, 0] }), false);
+});
 
 test('요청문: cards.json 문구를 그대로(줄 나눔 유지) 넣고, 제품 잠금·스크립트 금지 문장이 있음', () => {
   const p = buildPrompt('cover', { badge: 'SPF50+', title: '노란 톤은 잡고\n화사한 쿨톤으로', subtitle: '3중 기능성 워터풀 톤업 선크림(퍼플)' });
@@ -254,6 +348,16 @@ test('참고 이미지 신선도: 같은 내용의 경로 이동은 유지, 내�
     const key = cardKey(card, dir);
     const report = { cards: [{ no: 1, ok: true, file: 'card-01.png', key }] };
     assert.ok(freshRecord(dir, card, report));
+    const materialDir = path.join(dir, 'reference');
+    fs.mkdirSync(materialDir);
+    const material = path.join(materialDir, 'page-01.jpg');
+    fs.writeFileSync(material, 'material-a');
+    const materialKey = cardKey(card, dir);
+    assert.notEqual(materialKey, key, 'PDF 자료가 추가되면 다시 생성');
+    fs.writeFileSync(material, 'material-b');
+    assert.notEqual(cardKey(card, dir), materialKey, 'PDF 자료 내용이 바뀌면 다시 생성');
+    fs.unlinkSync(material);
+    assert.equal(cardKey(card, dir), key, '기존 자료를 제거하면 원래 키로 복귀');
     process.env.AI_STYLE_REFS = b;
     assert.equal(cardKey(card, dir), key);
     fs.writeFileSync(path.join(b, 'office-1.png'), 'style-b');

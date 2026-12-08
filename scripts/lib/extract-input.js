@@ -48,12 +48,29 @@ ${spec}
 }
 
 // 답변 글에서 JSON 꺼내기
+// 첫 '{'부터 짝이 맞는 '}'까지 (문자열 안 괄호는 셈하지 않음). JSON 뒤에 설명 글이 붙어도 읽음
+function firstJsonObject(s) {
+  const a = s.indexOf('{');
+  if (a < 0) return null;
+  let depth = 0;
+  let str = false;
+  for (let i = a; i < s.length; i++) {
+    const c = s[i];
+    if (str) {
+      if (c === '\\') i++;
+      else if (c === '"') str = false;
+    } else if (c === '"') str = true;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) return s.slice(a, i + 1);
+  }
+  return null;
+}
+
 function parseExtractResult(text, fields) {
   const s = String(text || '');
-  const a = s.indexOf('{');
-  const b = s.lastIndexOf('}');
-  if (a < 0 || b <= a) throw new Error('자료 정리 결과를 읽지 못했어요');
-  const obj = JSON.parse(s.slice(a, b + 1));
+  const json = firstJsonObject(s);
+  if (!json) throw new Error('자료 정리 결과를 읽지 못했어요');
+  const obj = JSON.parse(json);
   const values = {};
   for (const f of fields) {
     const v = obj.values ? obj.values[f.key] : undefined;

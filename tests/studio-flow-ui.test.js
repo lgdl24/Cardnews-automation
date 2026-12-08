@@ -47,7 +47,7 @@ const summaries = [
   { id: 'sun-done', name: '톤업 선크림', brand: 'Brand', stage: 'approved', updated_at: ago(86400), running: false, thumb: { file: 'card-01.png', v: 1 }, png_count: 5, last_job: { kind: 'copy', ok: true, error_code: null, ts: ago(86400) } },
 ];
 
-async function open(t, url, { width = 1440, scheme = 'light', product = detail(), requests = [], review } = {}) {
+async function open(t, url, { width = 1440, scheme = 'light', product = detail(), requests = [], review, people } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 1000 }, colorScheme: scheme, reducedMotion: 'reduce' });
   t.after(() => context.close());
   const page = await context.newPage();
@@ -61,6 +61,13 @@ async function open(t, url, { width = 1440, scheme = 'light', product = detail()
     const png = u.pathname.match(/\/files\/png\/(card-\d{2}\.png)$/);
     if (png) return route.fulfill({ path: path.join(PNG_DIR, png[1]), contentType: 'image/png' });
     if (/\/files\/images\//.test(u.pathname)) return route.fulfill({ path: path.join(PNG_DIR, 'card-01.png'), contentType: 'image/png' });
+    if (/\/api\/studio\/people(\/|$)/.test(u.pathname)) {
+      if (/\/people\/files\//.test(u.pathname)) return route.fulfill({ path: path.join(PNG_DIR, 'card-01.png'), contentType: 'image/png' });
+      const body = req.method() === 'POST' || req.method() === 'PUT' ? req.postDataJSON() : undefined;
+      if (req.method() !== 'GET') requests.push({ method: req.method(), path: u.pathname, body });
+      const result = people?.(req.method(), u.pathname.replace(/^.*\/api\/studio\/people/, ''), body);
+      return result ? route.fulfill({ status: result.status ?? 200, json: result.body }) : route.fulfill({ status: 404, json: { error: 'Unavailable' } });
+    }
     if (/\/api\/studio\/review(\/|$)/.test(u.pathname)) {
       const body = req.method() === 'POST' ? req.postDataJSON() : undefined;
       if (req.method() === 'POST') requests.push({ method: 'POST', path: u.pathname, body });
@@ -361,6 +368,42 @@ test('카드 검토: 필름 스트립·키보드 이동·전체 흐름·카드�
   await page.getByRole('img', { name: '4번 카드 미리보기' }).waitFor();
   await page.getByRole('button', { name: '최종 승인' }).waitFor();
   await captureAll(page, 'studio-cards');
+});
+
+test('인물 사진: 메뉴에서 올리고 사용 상태를 바꾸며, 실패해도 목록을 보존하고 삭제할 수 있다', async (t) => {
+  const requests = [];
+  let people = [];
+  let rejectUpload = false;
+  const listing = () => ({ people, usages: ['가능', '확인 중', '불가'], cards: [3, 4] });
+  const page = await open(t, '/studio', { width: 375, requests, people: (method, route, body) => {
+    if (method === 'GET') return { body: listing() };
+    if (method === 'POST') {
+      if (rejectUpload) return { status: 413, body: { error: '사진은 15MB 이하만 올릴 수 있어요' } };
+      const person = { file: '테스트-인물.png', usage: body.usage, source: '화면 시험 자료', bytes: 100, updated_at: new Date().toISOString() };
+      people.push(person);
+      return { status: 201, body: { person, ...listing() } };
+    }
+    if (method === 'PUT') people[0].usage = body.usage;
+    if (method === 'DELETE') people = [];
+    return { body: listing() };
+  } });
+  await page.getByRole('link', { name: '인물 사진', exact: true }).click();
+  await page.getByText('아직 올린 인물 사진이 없어요', { exact: true }).waitFor();
+  const png = fs.readFileSync(path.join(PNG_DIR, 'card-01.png'));
+  const upload = () => page.getByLabel('인물 사진 고르기').setInputFiles({ name: '테스트 인물.png', mimeType: 'image/png', buffer: png });
+  await upload();
+  await page.getByRole('img', { name: '인물 사진 테스트-인물.png' }).waitFor();
+  await page.locator('.people-tile').getByRole('combobox').selectOption('확인 중');
+  await page.getByText('카드에는 넣지만 게시 점검에서 막혀요', { exact: true }).waitFor();
+  await captureAll(page, 'studio-people');
+  rejectUpload = true;
+  await upload();
+  await page.getByRole('alert').filter({ hasText: '사진은 15MB 이하만 올릴 수 있어요' }).waitFor();
+  assert.equal(await page.locator('.people-tile').count(), 1, '업로드 실패가 기존 목록을 지우지 않음');
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: '지우기', exact: true }).click();
+  await page.getByText('아직 올린 인물 사진이 없어요', { exact: true }).waitFor();
+  assert.deepEqual(requests.map((r) => r.method), ['POST', 'PUT', 'POST', 'DELETE']);
 });
 
 test('입력: Mac 한글 이름 사진(자모를 푼 NFD)도 한글 이름 그대로 올라가요 (#132)', async (t) => {
