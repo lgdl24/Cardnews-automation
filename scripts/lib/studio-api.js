@@ -13,6 +13,7 @@ const aiCards = require('./ai-cards');
 const review = require('./review-renewal');
 const brand = require('./brand');
 const { extractInput } = require('./extract-input');
+const { writeMaterialPages } = require('./product-material');
 const { officePreviewPath, officePreviewOf } = require('./office-preview');
 const { officePdfIdeas } = require('./office-pdf-planning');
 const figmaPush = require('../figma-push');
@@ -147,6 +148,7 @@ function createStudio({
   // 대기열: 작업 중에 다른 제품 작업을 누르면 거절하지 않고 차례를 기다림. 제품마다 하나만, 서버를 끄면 사라짐
   const queue = []; // { product_id, kind, revision, queued_at, beforeStart }
   const lastJobs = new Map(); // 제품ID → 마지막 작업 요약
+  const cautionFixes = new Map(); // 제품ID → 오피스 자동 제작에서 주의 표현 자동 수정 횟수
   const figmaRuns = new Map(); // 제품ID → { running, page_name, page_id, ok, error, started_at, finished_at, lines }
   const aiRuns = new Map(); // 제품ID → { card, auto, started_at, finished_at, running, ok, lines: [] }
   const bgRuns = new Map(); // 제품ID → AI 배경 실행 상태 (aiRuns와 같은 모양)
@@ -623,9 +625,14 @@ function createStudio({
         }
         if (summary?.ok && officePreview && (kind === 'copy' || kind === 'revise')) {
           const validation = validateReport(id);
-          if (kind === 'copy' && validation?.errors.length === 0 && validation.cautions.length) {
+          // 주의 표현은 자동 수정 최대 2회 (CLAUDE.md 오류 처리). 문구 작업이면 새로 세고, 그 뒤 수정 작업마다 하나씩
+          if (kind === 'copy') cautionFixes.set(id, 0);
+          const fixes = cautionFixes.get(id) ?? 2;
+          if ((kind === 'copy' || kind === 'revise') && fixes < 2 && validation?.errors.length === 0 && validation.cautions.length) {
+            cautionFixes.set(id, fixes + 1);
             const cards = [...new Set(validation.cautions.map(({ where }) => Number(/^([0-9]+)번 카드/.exec(where)?.[1])).filter(Boolean))];
-            const revision = { stage: 'final', cards, types: ['EXAG'], memo: '검증의 주의 표현을 확인해 원문에 있는 중립적인 문장으로 다듬거나 빼 주세요. 바꾼 카드를 다시 출력해 주세요.' };
+            const found = validation.cautions.map(({ where, message }) => `${where}: ${String(message || '').slice(0, 60)}`).slice(0, 4);
+            const revision = { stage: 'final', cards, types: ['EXAG'], memo: `검증의 주의 표현(${found.join(' / ')})을 화장품 표시·광고 기준에 맞게 자료의 사용감·사용 상황 문장으로 자연스럽게 바꾸거나 빼 주세요. 같은 뜻의 다른 표현도 쓰지 않아요. 바꾼 카드를 다시 출력해 주세요.` };
             enqueueOfficeJob(id, 'revise', revision, () => appendEvent(id, 'revision_requested', { stage: revision.stage, types: revision.types, memo: revision.memo, ...(cards.length ? { cards } : {}) }));
             return;
           }
@@ -743,6 +750,14 @@ function createStudio({
     if (create) fs.mkdirSync(path.join(dir, 'images'), { recursive: true });
     for (const p of prepared) if (p.data) fs.writeFileSync(path.join(dir, 'images', p.file), p.data);
     values['이미지'] = prepared.map(({ file, desc, source, usage, kind }) => ({ file, desc, source, usage, kind }));
+    // PDF 페이지 그림 (AI 카드 무드 참고용, 원문 아님). 보낸 때만 바꿈
+    if (body.reference_pages !== undefined) {
+      try {
+        writeMaterialPages(dir, body.reference_pages);
+      } catch (e) {
+        throw new HttpError(e.status || 400, e.message);
+      }
+    }
     fs.writeFileSync(path.join(dir, 'input.md'), renderInputMd(values, form));
   }
 
