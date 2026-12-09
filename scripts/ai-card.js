@@ -60,14 +60,16 @@ const STYLE_BOX = {
   'office-2': { h: 0.8, cx: 0.64, bottom: 0.96, maxw: 0.5 },
 };
 
-// 장 역할만 정하고, 장면·구도·글자 자리는 제품 핵심 소구점에서 정한 아트 디렉션을 따름 (표지가 정하고 2~5장은 이어받음)
-//   (예전엔 버블·구슬, 글자 자리까지 고정해서 어떤 제품이든 같은 틀로 나옴 → 2026-12-08 시연 제품 피드백)
+// 장마다 다른 카드 형식 (닥터멜락신 캐러셀처럼: 제품 히어로 → 색 면 → 나눠 찍은 근거 컷 → 정보 패널 → 색 면 마무리)
+//   색·포인트 색·글꼴·빛의 질감은 표지와 같게, 형식·카메라 거리·글자 자리는 장마다 다르게 (2026-12-09 피드백: 5장이 비슷한 컷의 연속)
+//   장면 내용은 제품 핵심 소구점에서 정한 아트 디렉션 (예전엔 버블·구슬, 글자 자리까지 고정 → 2026-12-08 피드백)
+//   형식은 장 역할의 기본값이고, 장면에 무엇을 찍을지는 그 장 문구가 정함 (2026-12-09 피드백: 문구와 사진이 따로 놂)
 const STYLE_LAYOUT = {
-  'office-1': 'cover. The big product is the hero, with a real soft shadow, inside a scene that shows the key selling point at a glance. This card sets the art direction for the whole series.',
-  'office-2': 'answer card. The big product again, now with its formula or the situation it solves (a swatch, a pour, a drop, or the moment the selling point describes). Never place anything in front of the product.',
-  'office-3': 'proof card. A full-bleed photograph of what makes the selling point true: the real formula texture, or the key ingredient in natural form, as the product material describes.',
-  'office-4': 'how-to card. A full-bleed photograph of the moment or routine of use the material describes, without people. The text items form a short list, each with its first words bold.',
-  'office-5': 'closing card. A calm, full-bleed scene that echoes the cover and leaves the selling point as the last impression.',
+  'office-1': 'cover. Format: product hero. The big product stands on the set built from the art direction, with a real soft shadow. The scene shows the situation or contrast this card\'s headline asks about. Text block in the lower left or upper left, whichever is calmer. This card sets the palette, point color, light quality and type for the whole series.',
+  'office-2': 'answer card. Format: color field. The same big product against a seamless backdrop in the point color, as strong as the product material itself uses it (a full saturated field only when the package or PDF pages show that color boldly; otherwise a light tint, or a bold color block over part of a light frame), with a crisp cast shadow and a single touch of its formula on the floor plane. Shape the light and the touch of formula so they visibly carry this card\'s answer. Text block in the upper left, in white or a light tint if the field is dark. It must read as a clearly different photograph from the cover. Never place anything in front of the product.',
+  'office-3': 'proof card. Format: split frame, two photographs stacked edge to edge (top and bottom halves), one per group of items. Each half is an extreme macro of exactly what its items name: the formula texture, the key ingredient, or a tight detail of this product\'s package (cap, pump, nozzle, tube tip) copied from the product photo when an item names that part. Thin dark callout lines ending in a small dot link each item to the thing it names.',
+  'office-4': 'how-to card. Format: steps on formula. A clean, bright full-bleed macro of the formula in motion (a pour, a drip, a fold, or swatches laid in the order of the steps), with the list typeset directly on the calm part of the photo, each item on its own line with its first words bold, like step captions. No panels or boxes, no product package, no people.',
+  'office-5': 'closing card. Format: color statement. A full-bleed field of the point color, in the strength the product material uses it, with one sweeping ribbon of the formula crossing it, in light that echoes the cover, shaped to echo this card\'s last line. Headline in white or a light tint, a little larger than on the other cards, in the upper left or top center. No product package, no props.',
 };
 
 const MATERIAL_DIRECTION = `Art direction from the observed Dr.Melaxin carousel and reel frames:
@@ -80,14 +82,21 @@ const MATERIAL_DIRECTION = `Art direction from the observed Dr.Melaxin carousel 
 - Reference imagery supplies art direction only. Do not transfer its text, logo, product, person, before/after, ingredient or scientific claims into this card.`;
 
 
-// 소구점별 아트 디렉션 예시 (GPT가 고르는 방향을 보여 주는 것뿐, 그대로 고르라는 목록은 아님)
-const ART_DIRECTION = `Art direction: first decide one art direction that expresses this product's key selling point, then keep it for the whole series. It covers the setting, the light and time of day, the camera angle and distance, how much empty space there is, and where the text block sits (choose the calmest area of that composition: upper left, lower left, top center, or a clean side band). Let the selling point choose, for example:
-- a busy morning routine → bright directional morning light, a clean bathroom or vanity counter, crisp and quick-feeling
-- calm or gentle care for sensitive skin → soft diffused light, quiet neutral tones, a lot of breathing space, linen and natural grain
-- a quick touch-up during the day → tight close-up framing, glossy highlights, a compact on-the-go setting
-- moisture right after a shower → steam, water droplets, warm towels, bathroom tiles
-- a hero ingredient → that ingredient shown big and real as the main visual
-Different products must end up with clearly different compositions, not the same template in new colors.`;
+// 사진과 문구 맞추기: 사진에 나오는 것마다 이 장 문구의 근거가 있어야 하고, 콜아웃 선은 이름 붙인 바로 그것을 가리킴
+const PICTURE_MATCH = `Picture and words must tell the same thing. Read this card's approved words below before you plan the picture, and make the picture show what they say:
+- If a word names something that can be seen (a texture, an ingredient, a part of the package such as a cap or a pump, a time of day, a contrast such as night and morning, a step of use), show that thing.
+- Every main subject in the picture must be explained by a word on this card. Do not add a subject the words do not mention, even if it fits the product's world.
+- If the headline is built on a contrast or a pair (two times, two states, two ingredients, before and after), both sides must be visible in the picture, for example two clearly different lights, colors or materials meeting across the frame, with the product or formula on the side the answer belongs to. A single mood with only one side shown is wrong.
+- If an item names a part of the package (a pump, a cap, a dropper, a tube tip), that part must appear as a sharp macro copied from the product photo, and its line points at it.
+- A callout line must point at the very thing its label names. A label that names something that cannot be photographed (a volume, a plan, a goal, a number) gets no line and sits as plain text.`;
+
+// 아트 디렉션: 정해 둔 대응표(아침 → 욕실 등) 없이, 매번 이 제품의 PDF 소구점·제품 컷에서 새로 정함 (2026-12-09 피드백)
+//   닥터멜락신 카드에서는 완성도·연출 방식만 따름
+const ART_DIRECTION = `Art direction: decide it fresh for this product. Do not reach for a stock scene associated with a word in the brief (a morning, a shower, a bathroom, a routine).
+1. Find the key selling point in the attached product photo, the PDF pages when they are attached, and the facts below: what the PDF pages put first, the visual they already show (a background color, a set, a texture styling, an ingredient), and what the product cut looks like (package color, material, finish, shape).
+2. Invent one visual idea that only this product could have: show that specific selling point through its own texture, its own key ingredient, its own package color and finish, and the light that suits them. Two products with similar words in their briefs must still end up with clearly different sets, palettes and compositions.
+3. Shoot it with the finish of the brand style reference: premium commercial beauty photography, mostly bright and clean (white or a light tint of the product palette, soft light with real shadows and highlights), one big hero subject, color coming from the product and its formula, nothing cheap or homely. Use a darker or more dramatic set only when the product cut or the PDF pages themselves look that way; the product material wins over the reference whenever they disagree. Keep the set minimal (a seamless backdrop, a surface, the formula); build a bigger set only when the material shows one.
+4. The palette, point color, light quality and type you choose here carry through the whole series; the later cards each use their own format and composition, so do not rely on one set for everything.`;
 
 // 제품 무드: 카테고리·설명·특징·사진 설명 (원문 그대로, 장면 소품을 고르는 데만 씀. 카드 글자로 쓰지 않음)
 function keyPoint(info) {
@@ -117,10 +126,10 @@ function buildStylePrompt(kind, copy, withProduct, hasReference, mood = '', hasM
   const files = order.map((name, i) => `Attachment ${i + 1} is ${name}.`).join(' ');
   const product = withProduct
     ? 'Keep the product exactly where it is in the product photo: same position, size, silhouette, colors and label. Do not redraw, duplicate, move or cover it, and keep text and props away from it.'
-    : 'Do not draw any bottle, jar, tube, package, logo or person.';
-  const cover = hasReference ? 'Follow the art direction, palette, lighting, text position and type style of the cover of this series, with a different scene for this card\'s role.' : ART_DIRECTION;
+    : 'Do not draw the whole bottle, jar, tube or package, any logo, or any person. A tight macro of one part of the package is allowed only when this card\'s words name that part, and then it must match the product photo exactly.';
+  const cover = hasReference ? 'Use the cover of this series only for its palette, point color, light quality and type style, so the five cards read as one brand. Do not repeat its composition, set, camera distance or text position: this card has its own format, described above, like a different page of the same magazine story.' : ART_DIRECTION;
   const source = hasMaterial
-    ? 'The product material board decides the mood. Study the product cut and the PDF pages: the package colors, the brand accent color, any photos, and what the pages say about the product concept, its key ingredient, its texture and the scene or moment the brand wants to show. Build every scene from that, so this series clearly belongs to this product and could not be mistaken for another brand\'s (for example a shower and towel moment for a body milk used on wet skin, the real key ingredient in natural form, the morning routine the brief describes). If the material has a signature look (a background color, a set, a light quality, a styling of the formula), carry it into the card. The pages are source material only: never copy their text, logos, layout boxes or white document look, and never show the pages themselves.'
+    ? 'The product material board decides the mood. Study the product cut and the PDF pages: the package colors, the brand accent color, any photos, and what the pages say about the product concept, its key ingredient, its texture and the scene or moment the brand wants to show. Build every scene from that, so this series clearly belongs to this product and could not be mistaken for another brand\'s. If the material has a signature look (a background color, a set, a light quality, a styling of the formula), carry it into the card. The pages are source material only: never copy their text, logos, layout boxes or white document look, and never show the pages themselves.'
     : 'Read the mood from the product photo and the product facts below.';
   return `$imagegen Create one square card for a five-card skincare Instagram carousel. Save only ./out.png.
 ${files}
@@ -129,13 +138,14 @@ ${source}
 ${MATERIAL_DIRECTION}
 Product mood (source material, for choosing the scene only; never write these words on the card):
 ${mood || '- not given: read the mood from the product photo and the approved words'}
-Build the scene from this product's own world: its real formula texture (oil, lotion, cream, gel, foam, powder…), its key ingredients in natural form (flowers, seeds, fruit, leaves…), the feel of its package (color, material, finish) and the moment it is used. Choose props that fit this product; do not use bubbles, spheres or beads unless the product material or facts point to them.
+Build the scene from this product's own world: its real formula texture (oil, lotion, cream, gel, foam, powder…), its key ingredients in natural form (flowers, seeds, fruit, leaves…), the feel of its package (color, material, finish) and the moment it is used. Choose props that fit this product; do not use bubbles, spheres or beads unless the product material or facts point to them. Everyday props (a towel, a basin, a mirror, a shelf) are not a default: use one only when it genuinely belongs to this product's moment and makes the picture better, styled like a premium editorial set, never as clutter or a home snapshot.
 The brand style reference gives only the card-news grammar, not the mood: high-end commercial photography, a frame full from edge to edge, one bold point color, small precise type and a compact text block. It must never look like an empty white page or a plain template. Do not copy its words, product, logo, people, props or colors.
 Color: take the palette from ${hasMaterial ? 'the product material board (package and PDF pages)' : 'the product\'s package'}. Its main color is the single point color; the rest stays in harmonious tones of that material. No unrelated colors.
 This card is the ${STYLE_LAYOUT[kind]}
+${PICTURE_MATCH}
 ${cover}
-Typography like the reference: small and precise, never poster-sized. A small kicker line, a bold modern Korean sans-serif headline where only the key word is in the point color, and a small line under it. Keep the whole text block compact, under a third of the card, in the place the art direction chose, never over the product.
-It must look photographed, not generated: no illustrations, no flat vector shapes, no cartoon 3D, no icons, no frames or boxes, no other products or packages, no people or hands.
+Typography like the reference: small and precise, never poster-sized. A small kicker line, a bold modern Korean sans-serif headline where only the key word is in the point color, and a small line under it. Keep the whole text block compact, under a third of the card, in the place this card's format gives, never over the product.
+It must look photographed, not generated: no illustrations, no flat vector shapes, no cartoon 3D, no icons, no frames or boxes beyond what this card's format asks for, no other products or packages, no people or hands.
 Typeset only these exact approved words. Preserve spelling and do not add claims, numbers, people, healthcare imagery, logos or other text:
 ${textLines(copy, { kicker: true })}
 Use the image tool for the image and reply only with ./out.png.`;
@@ -391,9 +401,12 @@ async function makeCard({ page, card, kind, cut, dir, pdir, office, reference, m
     const gen = generatedPath(r.out, cwd);
     const attempt = { try: t, sec: r.sec, exit: r.code };
     if (!gen) {
-      attempt.error = /capacity|usage limit/i.test(r.out) ? 'AI 사용량 초과(잠시 뒤 다시)' : r.code === -1 ? 'Codex를 실행하지 못했어요' : '생성된 이미지가 없어요';
+      const limited = /capacity|usage limit/i.test(r.out);
+      attempt.error = limited ? 'AI 사용량 초과(잠시 뒤 다시)' : r.code === -1 ? 'Codex를 실행하지 못했어요' : '생성된 이미지가 없어요';
       record.tries.push(attempt);
       log(`  ${card.no}번 ${t}차: ${attempt.error}`);
+      // 사용량 초과는 다시 해도 같은 결과라 바로 멈춤 (run도 남은 장을 건너뜀)
+      if (limited) { record.usageLimit = true; break; }
       if (r.code === -1) break;
       continue;
     }
@@ -473,6 +486,15 @@ async function run(id, { only = null, staleOnly = false, tries = 3, log = consol
   fs.mkdirSync(dir, { recursive: true });
   const reportFile = path.join(dir, 'ai-card.json');
   const prev = fs.existsSync(reportFile) ? readJson(reportFile) : { cards: [] };
+  // 5장 세트는 한 번에 바뀌어야 함: 예전 세트가 있는데 일부만 실패하면 새 표지 + 예전 장이 섞이므로, 시작 전 상태로 되돌림
+  //   (--card N으로 한 장만 다시 만들 때는 해당 장만 바뀌는 게 의도라 제외.
+  //    처음 만드는 중이면 섞일 예전 세트가 없으니 성공한 장은 남겨 두고 다음에 나머지만 만듦)
+  //   AI 카드·최종 카드(output/png) 모두 보관: 아래 restoreOfficeTemplates가 최종 카드를 템플릿으로 바꿔 둠
+  const keep = (file) => ({ file, data: fs.existsSync(file) ? fs.readFileSync(file) : null });
+  const snapshot = office && !only && prev.cards.some((c) => c.ok) ? {
+    report: keep(reportFile),
+    files: targets.flatMap(([c]) => [path.join(dir, `card-${pad(c.no)}.png`), path.join(pdir, 'output', 'png', `card-${pad(c.no)}.png`)]).map(keep),
+  } : null;
   if (office && !freshRecord(pdir, cards[0], prev) && list[0][0].no !== cards[0].no) list.unshift(targets[0]);
   if (officePreviewOf(pdir)) restoreOfficeTemplates(pdir, prev);
   const input = loadInput(id);
@@ -510,9 +532,21 @@ async function run(id, { only = null, staleOnly = false, tries = 3, log = consol
       prev.cards = [...prev.cards.filter((c) => c.no !== result.no), result].sort((a, b) => a.no - b.no);
       fs.writeFileSync(reportFile + '.tmp', JSON.stringify({ product_id: id, made_at: new Date().toISOString(), lock: LOCK, cards: prev.cards }, null, 2) + '\n');
       fs.renameSync(reportFile + '.tmp', reportFile);
+      if (result.usageLimit) {
+        log('AI 사용량이 다 찼어요. 남은 장은 건너뛰어요. 잠시 뒤 다시 해 주세요.');
+        break;
+      }
     }
   } finally {
     await browser.close();
+  }
+  if (snapshot && (results.length < list.length || results.some((r) => !r.ok))) {
+    for (const { file, data } of [...snapshot.files, snapshot.report]) {
+      if (data) fs.writeFileSync(file, data);
+      else fs.rmSync(file, { force: true });
+    }
+    log('일부 장을 만들지 못해서 예전 카드 세트를 그대로 뒀어요.');
+    return { report: snapshot.report.data ? readJson(reportFile) : null, results, applied: { applied: [], stale: [] }, kept: true };
   }
   // 최종 카드(output/png)에 바로 넣음. 템플릿 출력은 output/ai-card/template-card-NN.png로 보관
   return { report: readJson(reportFile), results, applied: apply() };

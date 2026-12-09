@@ -39,7 +39,7 @@ function cardKey(card, productDir) {
     const { styleRefOf } = require('./ai-style-reference');
     const style = styleRefOf(`office-${card.no}`);
     if (style) hash.update(fs.readFileSync(style));
-    if (brandSeries(productDir)) hash.update('drmx-style-v4'); // v2: 장면을 제품 무드에서 고름, v3: 제품 자료판(제품 컷·PDF 페이지) 첨부, v4: 소구점에서 아트 디렉션·글자 자리
+    if (brandSeries(productDir)) hash.update('drmx-style-v9'); // v2: 장면을 제품 무드에서 고름, v3: 제품 자료판(제품 컷·PDF 페이지) 첨부, v4: 소구점에서 아트 디렉션·글자 자리, v5: 고정 예시 없이 자료에서 장면을 새로 정하고 생활 소품 대신 연출 세트, v6: 장마다 다른 카드 형식, v7: 사진이 그 장 문구를 보여 줌, v8: 대비 제목은 양쪽 다, 패키지 부분은 접사로, v9: 밝은 기본 톤·색 세기는 제품 자료 따름·4장 패널 대신 제형 위 단계
     for (const page of materialPages(productDir)) hash.update(fs.readFileSync(page));
     const cover = JSON.parse(fs.readFileSync(path.join(productDir, 'cards.json'), 'utf8')).cards[0];
     hash.update(JSON.stringify(cover?.copy || {}));
