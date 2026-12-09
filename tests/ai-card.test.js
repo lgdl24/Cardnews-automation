@@ -53,9 +53,22 @@ test('제품 무드: 입력의 카테고리·설명·특징·제품 사진 설�
   assert.match(mood, /- product: 시험 클렌징 오일/);
   assert.match(mood, /- category: 클렌징/);
   assert.match(mood, /- key selling point: 물에 닿으면 유화/, '주요 특징 첫 줄이 핵심 소구점');
-  assert.match(buildStylePrompt('office-1', { title: 'a' }, true, false, mood), /Art direction: first decide one art direction that expresses this product's key selling point/);
-  assert.match(buildStylePrompt('office-2', { title: 'a' }, true, true, mood), /Follow the art direction, palette, lighting, text position/);
-  assert.doesNotMatch(buildStylePrompt('office-2', { title: 'a' }, true, true, mood), /Art direction: first decide/, '2~5장은 표지를 따름');
+  const cover = buildStylePrompt('office-1', { title: 'a' }, true, false, mood);
+  assert.match(cover, /Art direction: decide it fresh for this product/);
+  assert.doesNotMatch(cover, /morning → |shower → /, '단어별 고정 장면 대응표 없음');
+  assert.match(cover, /Everyday props \(a towel, a basin, a mirror, a shelf\) are not a default: use one only when it genuinely belongs/, '생활 소품은 기본값이 아니라 어울릴 때만');
+  const second = buildStylePrompt('office-2', { title: 'a' }, true, true, mood);
+  assert.match(second, /Use the cover of this series only for its palette/);
+  assert.match(second, /Do not repeat its composition, set, camera distance or text position/, '장마다 다른 형식');
+  assert.match(second, /Format: color field\. .*as strong as the product material itself uses it/, '색 세기는 제품 자료를 따름');
+  assert.match(buildStylePrompt('office-4', { title: 'a' }, false, true, mood), /Format: steps on formula\. .*No panels or boxes/);
+  const proof = buildStylePrompt('office-3', { title: 'a' }, false, true, mood);
+  assert.match(proof, /Format: split frame/);
+  assert.match(proof, /Picture and words must tell the same thing/, '사진이 그 장 문구를 보여 줌');
+  assert.match(proof, /A callout line must point at the very thing its label names/);
+  assert.match(proof, /built on a contrast or a pair .* both sides must be visible/, '대비 제목은 양쪽 다 보여 줌');
+  assert.match(proof, /names a part of the package .* sharp macro copied from the product photo/);
+  assert.doesNotMatch(buildStylePrompt('office-2', { title: 'a' }, true, true, mood), /Art direction: decide/, '2~5장은 표지를 따름');
   assert.match(mood, /- key facts: - 물에 닿으면 유화/);
   assert.match(mood, /- product photo: 투명 병 오일/);
   assert.doesNotMatch(mood, /모델 사진/);
@@ -325,7 +338,7 @@ test('브랜드 생성 지침: 참고 유무 모두 승인 문구·작은 키커
     }
   }
   assert.match(buildStylePrompt('office-1', copy, true, false), /locked product photo/);
-  assert.match(buildStylePrompt('office-4', copy, false, true), /Do not draw any bottle/);
+  assert.match(buildStylePrompt('office-4', copy, false, true), /Do not draw the whole bottle, jar, tube or package/);
   assert.match(buildStylePrompt('office-5', copy, false, true), /only when they appear in the attached style reference/);
 });
 
