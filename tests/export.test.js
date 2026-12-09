@@ -61,14 +61,16 @@ test('카드 색(v0.3): 가장 최근 출력 보고서의 colors를 내보내고
   }
 });
 
-test('내보낸 결과는 웹 데이터 규격 예시(docs/examples/web-data)와 같다', () => {
+test('내보낸 목록은 현재 규칙 버전, 제품은 당시 버전을 유지하고 나머지는 웹 규격 예시와 같다', () => {
   const ws = setup();
   try {
     const r = ws.export();
     assert.deepEqual(r.schemaErrors, []);
     assert.deepEqual(r.excluded, []);
     assert.deepEqual(r.exported, [ID]);
-    assert.deepEqual(ws.read('index.json'), exampleIndex);
+    const currentVersion = readJson(path.join(ROOT, 'config', 'skill-version.json')).version;
+    assert.deepEqual(ws.read('index.json'), { ...exampleIndex, skill_version: currentVersion });
+    assert.equal(ws.read('index.json').projects[0].skill_version, exampleIndex.projects[0].skill_version);
     for (const f of ['project.json', 'timeline.json']) {
       assert.deepEqual(ws.read(`projects/${ID}/${f}`), readJson(path.join(EXAMPLE, 'projects', ID, f)), f);
     }

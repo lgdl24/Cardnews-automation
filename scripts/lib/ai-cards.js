@@ -2,7 +2,7 @@
 //   - 기본은 첫·마지막 카드, 오피스 PDF 제작은 전체 (aiTargets)
 //   - 신선도: 카드 문구·사진·템플릿으로 만든 key가 AI 카드를 만들 때와 같아야 씀 (문구를 고치면 다시 만들어야 함)
 //   - 적용: output/png/card-NN.png 를 AI 카드로 바꾸고, 템플릿 출력은 output/ai-card/template-card-NN.png 로 보관
-//   render.js(다시 출력해도 AI 카드 유지), ai-card.js(만든 뒤 바로 적용), 작업실·피그마 내보내기가 같이 씀
+//   render.js(다시 출력해도 AI 카드 유지), ai-card.js(만든 뒤 바로 적용), 작업실이 같이 씀
 const { officePreviewOf } = require('./office-preview');
 const { inheritGroup } = require('./common');
 const crypto = require('crypto');
@@ -33,6 +33,12 @@ function cardKey(card, productDir) {
   const hash = crypto.createHash('sha1').update(body);
   if (fullSeries(productDir)) {
     hash.update(`office-series-v1:${card.no}:${card.role}`);
+    // 아트 디렉션·실제 참고 이미지가 바뀌면 --stale도 재생성 대상으로 인식. 기존 파일·승인은 지우지 않음.
+    hash.update(fs.readFileSync(path.join(__dirname, '..', 'ai-card.js')));
+    hash.update(fs.readFileSync(path.join(__dirname, 'ai-style-reference.js')));
+    const { styleRefOf } = require('./ai-style-reference');
+    const style = styleRefOf(`office-${card.no}`);
+    if (style) hash.update(fs.readFileSync(style));
     if (brandSeries(productDir)) hash.update('drmx-style-v4'); // v2: 장면을 제품 무드에서 고름, v3: 제품 자료판(제품 컷·PDF 페이지) 첨부, v4: 소구점에서 아트 디렉션·글자 자리
     for (const page of materialPages(productDir)) hash.update(fs.readFileSync(page));
     const cover = JSON.parse(fs.readFileSync(path.join(productDir, 'cards.json'), 'utf8')).cards[0];
@@ -124,7 +130,7 @@ function applyAiCards(productDir, cards, { only = null } = {}) {
   return { applied, stale };
 }
 
-// output/png 에 지금 AI 카드가 들어가 있는 번호 (피그마 내보내기·화면 표시)
+// output/png 에 지금 AI 카드가 들어가 있는 번호 (화면 표시)
 function appliedNumbers(productDir, cards) {
   const report = readReport(productDir);
   return aiTargets(cards, productDir).filter((no) => {

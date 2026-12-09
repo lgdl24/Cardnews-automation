@@ -2,6 +2,56 @@
 
 프로젝트 개발을 교대할 때 실제 파일·Git 상태와 함께 확인한다. 운영 규칙은 [project-context.md](project-context.md), 카드 제작 상태·승인은 해당 제품 데이터와 제작 로그가 기준이다.
 
+## 진행 — PR #158 최신 main 통합 (Codex, 2026-12-08)
+
+- 브랜치 `feat/156-drmelaxin-mood`에 main `a8ebf88`을 병합해 #155 인물 사진 관리와 #157·#160 제품 자료 기반 GPT 제작을 함께 반영했어요. #158의 피그마 연동 제거와 v3, 실무 템플릿 겹침 보완도 유지해요. 아래 과거 작업의 PR·서버 상태는 당시 기록이에요.
+- 카드 생성은 #160의 제품별 PDF·소구점 무드 및 제품 잠금 위치를 유지하고 재질·조명 지침을 통합해요. PDF 자료와 장별 참고 이미지 내용, 지침이 바뀌면 기존 AI 카드가 재생성 대상으로 바뀌어요. 주의 표현 자동 수정 횟수도 유지해요.
+- 검증: 기본 검사 310개, 출력 검사 21개, 화면 검사 45개, 웹 빌드와 참고 이미지·PDF 신선도 추가 검사를 통과했어요. 원격 CI 결과는 PR 검사에서 확인해요. 실제 GPT 재생성·KT 배포·게시 및 시각 품질은 이번 검증에 포함되지 않아요.
+- 다음: PR #158의 최신 CI·충돌 상태와 리뷰를 확인하고, 관리자 병합 결정 뒤 KT 반영을 점검해요. 노션 작업 트래커 갱신 필요.
+
+## GitHub 반영 — PR #158 · KT 연동 요청 (2026-12-07)
+
+- 사용자 승인: 현재 로컬 반영 전체의 커밋·GitHub 업로드와 KT 반영을 요청했어요. 이 PC에 서버 접속 설정이 없어 확인을 요청하자, 사용자가 **GitHub에서 이규동에게 KT 수정·연동을 요청**하도록 지정했어요. 직접 main 병합·서버 접속 대신 PR 검토·병합·KT 배포 요청을 남겨요.
+- 규칙 버전: 사용자가 이번 대화에서 **v3 기록을 선택**했어요. `config/skill-version.json`에 실무 기본 묶음·템플릿/글자 수·무드 참조·GPT 연출 지침 변경을 기록했어요. 기존 BCH 제작 기록과 이전 v1/v2 결과는 소급 수정하지 않아요. 이전 항목의 버전 결정 대기보다 이 승인이 우선해요.
+- 브랜치 `feat/156-drmelaxin-mood`는 최초 main `7635654` 기준이며, 이후 PR #155·#157·#160이 main에 병합됐어요. 현재 방향에 맞는 이 worktree 변경 전체를 반영하며, 이전 panel/공용 인물 방향과 다른 worktree의 미커밋 작업은 합치지 않아요.
+- 추가 검증: v3 기록·규격·AI 카드·참고 이미지 44개, 기존 출력 검사 19개 통과. 새 실무 묶음은 기준 글자 수를 채운 64가지 역할·사진 유무·직접 줄바꿈 조합을 별도 회귀 검사로 확인했어요. 처음에는 표지·이미지형의 사진 겹침과 마무리의 긴 문구 넘침이 발견돼 실무 템플릿의 사진 위치·크기와 마무리 글자 영역을 보완한 뒤 통과했어요. Claude→GPT 제작 엔진과 기존 BCH 출력은 변경하지 않았어요. 기존 API·화면·빌드 검증은 아래 완료 항목을 봐요.
+- GitHub: 기능 커밋 `c4bfb5a`를 push하고 [PR #158](https://github.com/lgdl24/Cardnews-automation/pull/158)을 main 대상으로 열었어요. 리뷰어 `lgdl24`(이규동)를 지정하고 PR에 검토 후 main 병합·KT 수정/연동 요청과 운영 확인 절차를 남겼어요. 원격 CI·서버 반영은 PR 최신 검사와 KT 배포 상태가 기준이에요. main 병합·직접 KT 배포·실제 인스타 게시는 하지 않아요. 열린 PR #155와 작업실 API·화면 변경이 겹칠 수 있어 병합 순서도 함께 확인해요.
+- CI 후속: v3 전환 뒤 원격 기본 검사 303개 중 302개가 통과하고 내보내기 예시 비교 1개가 실패했어요. 목록의 현재 규칙 버전을 예시 v2로 고정해 비교하던 검사를 현재 설정 기준으로 수정하고, 개별 제품의 과거 버전과 기존 규격 예시는 그대로 비교해 보존해요. 실제 내보내기 동작과 옛 예시 데이터는 변경하지 않았어요. `tests/export.test.js`·`tests/web-data.test.js` 순차 재검사 16개 통과. 최신 전체 검사는 PR의 CI 결과를 확인해요.
+
+## 완료 — 외부 디자인 편집 연동 제거 (2026-12-07)
+
+- 사용자 결정: 피그마를 사용하지 않으므로 프로젝트의 관련 기능·설정·안내를 제거해요. 작업 폴더는 기존 `feat/156-drmelaxin-mood` worktree이고 이전 미커밋 무드 보완과 BCH 제품 입력·출력은 보존해요.
+- 완료: 작업실 편집 패널·연결 상태·수정본 다운로드, 서버의 전송·플러그인·교차 출처 API, 연결 설정·환경 변수·전용 CLI·플러그인·전용 검사와 안내 문서를 제거했어요. 공통 테마의 색·폰트 값은 유지하고 미사용 연결 메타데이터만 삭제했어요. Claude 기획·GPT 생성·제품 잠금·수정 요청·최종 승인·PNG/ZIP 경로는 유지해요.
+- 회귀 검사: 이전 전송·플러그인 API 차단과 제품 응답에 연결 정보가 없는지, 이전 응답 정보가 와도 화면에 편집 패널이 없는지 검사해 통과했어요. `npm test`는 303개 중 299 통과·2 건너뜀·2 실패(별도 게시 CLI 응답 시간 초과, 오피스 PDF 자동 제작 연결 끊김)였고, 두 파일을 `node --test --test-concurrency=1 tests/ig-publish-unified.test.js tests/studio-api.test.js`로 순차 재검사해 25개 전부 통과했어요. 최초 화면 검사는 시간 초과로 중단했고, 단독 재검사 `node --test --test-concurrency=1 tests/studio-flow-ui.test.js tests/workspace-ui.test.js`는 26개 전부 통과했어요. `npm run web:build`·`git diff --check`도 통과했어요. 생성 템플릿·출력 로직은 바꾸지 않아 별도 카드 재생성·렌더 검사는 하지 않았어요.
+- 기존 카드 제작은 모두 끝난 상태에서 개발 서버를 재시작했어요. 5181에서 같은 BCH 자료 루트로 실행 중이며 실제 이미지 재생성·승인·게시·KT 변경은 없어요. 현재 변경은 로컬 미커밋 상태이고 GitHub·KT 배포 전이에요. 노션 갱신 필요.
+- 실제 API 재확인: BCH PPT 결과는 `stage: copy`, PNG 5장·AI 반영 1~5·검증 오류 0을 유지하며 외부 편집 연결 필드가 없어요. 순수 생성 경로에 영향 없는 메타데이터 제거라 규칙 버전은 바꾸지 않았어요. 다음은 변경 검토 후 커밋·PR 범위를 사용자에게 보여주는 단계예요. 일반 디자인 조사 도구의 외부 아이콘 카탈로그는 제작 연동 코드가 아니므로 수정하지 않았어요.
+
+## 완료 — BCH 오트 PPT 소구점 반영 검토본 (2026-12-07)
+
+- 사용자가 13장 개인 제품기획 PPT를 추가 제공해 소구점 반영을 요청했어요. 원문을 슬라이드별 글로 추출한 뒤 기존 프로젝트의 자료 읽기 API로 Claude가 다시 읽었어요. PPT는 출시 제품 소개가 아니라 **가상 제품 시안·개인 신제품 제안**이에요. 저녁 보습 상황, 도포 감각과 보습을 고려한 밀키 젤크림, BCH·콜로이달오트밀 후보, 기획안 사용법, 50mL 튜브를 활용해요. 외부 연구·타 제품 효과·목표 가격·무배합 요청·가상 협업은 제품 확정 사실로 옮기지 않아요.
+- 자료 루트: C:/Users/LG/Documents/Codex/2026-12-02/lgdl24-cardnews-automation-feat-150-review-2/work/bch-oat-live. 원본 PPT 경로·해시·원문·자료 읽기 결과·검토 근거는 그 안 ppt-source/에 보존해요. 새 제품 ID는 bch-oat-ppt-20261207. 기존 사진 라벨 소개 결과를 덮어쓰지 않아요.
+- 같은 프로젝트 API의 office_preview 경로로 실제 Claude 구성안→문구→GPT 5장 제작을 시작했어요. 각 카드에 가상 제품 제안 표시를 요청했어요. 구성안 승인은 automation으로 기록하며 사람의 최종 승인은 하지 않아요. 현재 실행 결과는 제품 cards.json·log.jsonl과 ppt-source/run-status.json이 기준이에요.
+- 실제 결과: Claude 구성안 job-20261207-064000-shh·문구 job-20261207-064118-9vj 성공, GPT 5장 모두 성공해 16:02(KST) 최종 PNG에 반영됐어요. 1번 제품 차이 3.1·이동 0,0, 2번은 두 차례 위치 검사 실패 후 3차에서 차이 4·이동 0,0으로 통과했어요. 3~5번은 첫 시도 성공. 검증 오류·주의 0, 템플릿 넘침·겹침 0. 생성 5장 모두 문구를 눈으로 대조했어요. stage는 copy, text_checked는 false로 유지하고 사람 최종 승인은 하지 않았어요.
+- 전달용 결과는 work/bch-oat-ppt-result/의 원본 PNG 5장·모아보기·실행/소구점 기록·ZIP이에요. 원본 PPT와 등록 PNG 해시도 보존했어요. 표지·제품 소개·마무리에 가상 제품 제안 키커가 있고, 설명형 3·4번에는 별도 키커 필드가 없어요. 3번은 성분 후보, 4번은 기획안 사용법이에요. CLI 결과의 “모든 카드 키커” 알림은 이 실제 출력보다 넓게 쓴 표현이므로 그대로 성과로 옮기지 않아요. 손·제형 연출은 생성 이미지이며 실제 완제품 제형의 근거가 아니에요.
+- 개발 서버 실행 중: 이 worktree에서 CARDNEWS_STUDIO_SANDBOX를 위 자료 루트로, CARDNEWS_PEOPLE_DIR를 그 안 no-people로 지정하고 npm --prefix web run dev -- --host 127.0.0.1 --port 5181 실행. 새 화면 http://127.0.0.1:5181/studio/bch-oat-ppt-20261207 . 내부 pdf 플래그는 기존 자동 제작의 이름이며 이번 입력은 PPT 원문에서 추출한 글과 사용자 PNG예요. 제작 엔진·생성 순서는 바꾸지 않았어요.
+
+## 완료 — BCH 오트 사진 라벨 소개 5장 (2026-12-07)
+
+- 제품 bch-oat-photo-20261207은 사용량 제한 해제 후 실제 Claude Opus 구성안·문구와 GPT 5장 출력을 마쳤어요. 최종 PNG 5장은 실제 생성본과 일치하고 ai_card.applied는 1~5예요. 카드 stage는 copy, 사람 승인·게시·내보내기는 하지 않았어요. 1번 제품 잠금 차이 3.7, 2번 첫 시도 9.2로 자동 재시도 후 4.6. 최신 카드별 템플릿 점검은 넘침·겹침 0이며 5장 모두 눈으로 확인했어요. AI 기록의 text_checked는 false예요.
+- 전달용 원본 5장·모아보기·실행 기록·ZIP은 위 자료 루트의 형제 폴더 work/bch-oat-result/에 있어요. 이 결과는 제품 사진에 보이는 라벨·패키지만 소개해요. 효능·함량·사용법을 추측하지 않았고, 새 PPT 소구점 제작과 구분해 보존해요.
+- 작업실 전체 흐름 썸네일이 1080px 높이로 잘리던 표시를 studio.css에서 height:auto와 object-fit:contain으로 수정했어요. 브라우저에서 5장 모두 198×198 전체 이미지 표시를 확인했어요. 실제 생성 PNG는 수정하지 않았어요.
+- Claude 공식 로그인 만료는 공식 CLI로 복구했고 인증 정보는 기록하지 않았어요. 외부 node_modules junction의 Pretendard 제공 경로 경고가 남아 있어요. 화면·API·PNG 제작은 동작했고 임의로 파일 제공 범위를 넓히지 않았어요. Git commit·push·PR·main·KT 변경 없음.
+
+## 로컬 보완 — 닥터멜락신 사진 무드·GPT 생성 지침 #156 (Codex, 2026-12-07)
+
+- 사용자 요청: 밋밋한 결과를 보완하기 위해 실제 닥터멜락신 게시물을 더 참고. 클로드가 기획하고 GPT가 이미지로 만드는 현재 흐름은 유지해요. 공용 인물 자동 배치 제외는 앞선 최신 결정이에요.
+- 작업 폴더 `C:\Users\LG\.codex\worktrees\drmelaxin-mood\Cardnews-automation`, 브랜치 `feat/156-drmelaxin-mood`, 기준 `7635654`. 원래 `C:\Users\LG\cardnews-drmx-insta`의 미커밋 변경 7개와 관찰 문서·`templates/practice/`를 별도 worktree에 복사한 뒤 보완했어요. 원본 클로드 작업 폴더는 수정하지 않았어요. 다른 `feat/156-drmelaxin-cards`의 이전 panel/인물 방향도 가져오지 않았어요.
+- 조사: 공식 피드, 페룰릭 크림 캐러셀 2장·칼슘 본딩/페룰릭 세럼/피코토닉샷 릴스 3건의 보이는 장면. 큰 제품 크롭·재질 능선·접지 그림자·정보 칸의 대비와 작은 글자 덩어리 확인. 관찰 범위·출처·릴스와 정적 카드의 차이는 [인스타 관찰](research/dr-melaxin-instagram.md)에 추가했어요.
+- 이번 수정: `scripts/ai-card.js`의 오피스 GPT 지침. 참고 유무 모두 공통 재질/조명 방향을 적용하고, 전 장에 포화색·구슬·캡슐을 고정하던 지시를 장별 대비로 바꿨어요. 오피스의 작은 키커는 상자 없이 요청해요. 참고 파일 탐색은 `scripts/lib/ai-style-reference.js`로 공유하며 기존 파일명·수동 우선 경로를 보존해요. `scripts/lib/ai-cards.js`는 지침·참고 이미지 내용 변경을 신선도에 반영해요. 제작 엔진·제품 잠금 기준·실제 제품 자료·승인은 바꾸지 않았어요.
+- 검증: `node --test --test-concurrency=1 tests/ai-card.test.js tests/mood-references.test.js tests/ai-disclosure.test.js` 18개 통과. 새 GPT 생성·실제 시각 품질·KT·게시·전체/화면/출력 시험은 이번에 실행하지 않았어요. 실제 참고 이미지가 없는 실행도 공통 지침은 받지만 첨부 이미지를 본 것으로 표시하지 않아요.
+- Git: 미커밋·미업로드. 커밋·push·PR 전에 사용자에게 변경을 보여줘요. main 병합·KT 배포 없음. 복사해 온 Skill/config 변경의 규칙 버전 결정은 아직 없으며 임의로 버전을 올리지 않았어요. 노션 갱신 필요. 실행 중인 작업 없음.
+- 다음: 같은 실제 제품의 기존 클로드 문구·제품 사진·참고 이미지로 기존 GPT CLI 5장 재생성 후 전후 비교 → 사용자 시각 검토 → 상속한 Skill/config 변경과 버전·실무/브랜드 경로 대조 후 커밋·PR. 생성 제형은 제품 효능이나 실제 제형 근거로 쓰지 않아요.
+
 ## 현재 작업 — KT 인물 사진 관리와 3·4장 배치 보완 #154 (Codex, 2026-12-05)
 
 - 상태: 사용자가 승인한 로컬 인물 사진 관리·배치 보완을 검증하고 커밋·push했어요. [PR #155](https://github.com/lgdl24/Cardnews-automation/pull/155)를 main 대상으로 열었고 기능 커밋은 `702f029`예요. main 병합과 KT 서버 변경은 진행하지 않았어요.
@@ -85,6 +135,8 @@
 
 | 날짜 | 도구 | 이슈·브랜치 | 바뀐 점 |
 |---|---|---|---|
+| 2026-12-07 | Codex | #156 · [PR #158](https://github.com/lgdl24/Cardnews-automation/pull/158) | 사용자 승인 v3: 실무 기본 묶음·템플릿·GPT 무드/참고 신선도와 피그마 연동 제거를 GitHub에 반영. 실무 64조합의 사진 겹침·긴 문구 보완. v3 관련 44개·기존 출력 19개·실무 추가 1개·API/게시 재검사 25개·화면 26개·웹 빌드 통과. 기존 BCH·v2 기록 보존. 이규동 리뷰·KT 수정/연동 요청, 원격 CI·KT 상태는 PR·서버에서 확인. |
+| 2026-12-07 | Codex | #156 · `feat/156-drmelaxin-mood` | 클로드 로컬 실무 작업을 별도 보존해 이어받음. 실제 캐러셀·릴스 사진 무드 관찰, 기존 Claude→GPT 흐름의 재질·조명·장별 대비 지침과 참고 이미지 신선도 보완. 관련 검사 18개 통과. BCH 사진 라벨 5장·PPT 소구점 5장 실제 생성·시각 검토. 작업실 전체 흐름 이미지 잘림 표시 수정. 원본·근거·시안별 실행 기록은 별도 보존, 최종 사람 승인 전. |
 | 2026-12-05 | Codex | #154 · `feat/154-people-upload` | 작업실 인물 사진 관리와 배포 밖 `.people` 저장 경로, 제작 프로세스 사진 경로 연결. 3·4장 선명한 인물 배치와 부분 재출력 사진 선택 보완. 사진·사용 기록은 Git 제외. |
 | 2026-12-02 | Codex | #150 · PR #151 | 후기 경험·근거·중복 집계와 재시도 보완, 분석 뒤 조회 재개 오류 수정. 실제 캡처 3장·6건 분석/제안서/삭제 검증. 스킨케어 평가 묶음·공동 개발 문서·Windows 검사 정비. |
 | 2026-12-02 | Claude | `feat/150-review-renewal` · #150 | **Glowif 삭제 → 후기 리뉴얼 제안 · 스킨케어 제품군**: `/glowif`·`npm run glowif`·`scripts/glowif.js`·`lib/glowif-*`·Glowif 전용 검증·GPT 5장 게이트·KT 타이머 없음. 새 `/review`(작업실 메뉴 "후기 리뉴얼 제안"), API `/api/studio/review`, `scripts/lib/review-renewal.js`. TOP10은 Claude Code WebSearch만, 후기는 사람이 올린 정렬별 캡처만 읽음(올리브영 직접 수집 금지). 잠금 `products/.review-renewal.lock` |
@@ -190,7 +242,7 @@ git restore --staged products/dalba-toneup-purple eval/inputs/eval-toneup-purple
 - 병합(모두 merge 커밋, 강제 push 없음): #93(→ #91 함께 반영) · #101(→ #98 함께 반영) · #95 · #103 · #105(→ #99 함께 반영). 쌓인 PR은 대상 브랜치를 `main`으로 바꾼 뒤 병합. #99는 초안 해제. 관련 이슈 #89·#92·#94·#96·#97·#100·#102·#104 닫힘. 열린 PR 0.
 - 충돌 처리: `docs/handoff.md` 최근 변경 표는 양쪽 줄 유지(#95는 `feat/94-rules-v2`에 main을 합치는 커밋을 올림). #103은 입력 화면·작업실 상세에서 #92·#89와 겹쳐 두 변경을 합침(최근 변경 표 참고, `.btn.btn-small.file-btn` 작은 버튼 모양 추가, 자료로 채우기는 01 단계 안). #105는 `package.json`·`scripts/render.js`·`scripts/lib/brand.js`·`docs/style-guide.md` 충돌을 양쪽 기능 모두 남기게 해결.
 - 정리: 병합된 작업 폴더 `cardnews-web-ui` 삭제, 이미 지워진 `/private/tmp/cardnews-ui-pr` 기록 정리. main에 이미 들어간 로컬 브랜치 37개 삭제(main에 없는 `feat/3-agent-sdk-poc`·`feat/claude-design-test`·`feat/web-ux-main`·`feat/web-ux-refresh`는 남김), 로컬 `main`을 `origin/main`으로 맞춤. 원격 `feat/102-web-studio-redesign`·`feat/104-instagram-web-publish`·`feat/instagram`·`feat/ax-compliance` 삭제(병합됨, PR 화면에서 복구 가능). 이용석 원격 브랜치와 `fix/96`(Codex 작업 폴더가 추적)·`fix/eval-run`(평가 폴더)은 그대로. 저장소 밖 캡처 폴더는 화면만 남김(`/Users/lee/git/cardnews-web-ui-captures/{before,after,e2e,e2e-ig,ig}`).
-- 건드리지 않음: 원래 폴더 `/Users/lee/git/Cardnews-automation`(`experiment/gpt-all-cards`, 미커밋 변경), Codex 인스타 작업 폴더, `cardnews-ai`(평가 실행 결과), `cardnews-figma`, `~/git`의 `*.bundle`·`repository`(출처 확인 필요).
+- 건드리지 않음: 원래 폴더 `/Users/lee/git/Cardnews-automation`(`experiment/gpt-all-cards`, 미커밋 변경), Codex 인스타 작업 폴더, `cardnews-ai`(평가 실행 결과), `~/git`의 `*.bundle`·`repository`(출처 확인 필요).
 - 시험 서버: `/Users/lee/git/cardnews-ig-web`(main 기준)에서 `cd web && CARDNEWS_STUDIO_SANDBOX=/Users/lee/git/cardnews-studio-test ./node_modules/.bin/vite --port 5173 --strictPort --host 127.0.0.1` → http://127.0.0.1:5173/studio. 제품은 복사본(젤크림은 CLI로 이미 게시해 같은 버전 재게시 막힘 + PNG에 AI 활용 메타데이터 없음, 123은 문구 단계). `npm run studio -- --port …`는 npm이 옵션을 vite에 넘기지 못해 루트가 잘못 잡힘. 끄기 `lsof -ti tcp:5173 | xargs kill`. **11.17 Codex로 넘기며 서버는 종료함**(시험 폴더 `cardnews-studio-test`·작업 폴더 `cardnews-ig-web`은 실제 게시 시험용으로 남김, 다 쓰면 삭제 가능).
 - 남은 일: ① 인스타 실제 게시 1회(새 버전 필요: 시험 폴더에서 다시 출력 → 최종 승인 → 게시, 사용자 승인 뒤) ② CLI `npm run ig -- publish`가 작업실 게시 기록(`ig-publish.json`)을 보게 통합 ③ KT 서버 고정 주소·서버 예약 실행 ④ 노션 작업 트래커 #102·#104 행(노션 쓰기 권한 필요).
 
@@ -240,7 +292,7 @@ git restore --staged products/dalba-toneup-purple eval/inputs/eval-toneup-purple
 ## 현재 작업 — 웹 UI·UX 개편 (Codex, 2026-11-03)
 
 - 사용자 요청: 디자인·색상·UX 흐름 개선, 필요한 페이지 구현, 다크모드 추가.
-- 상태: 사용자 요청으로 PR 게시·병합 진행. 최신 `origin/main`에 UI 커밋을 적용해 피그마 연동·AI 카드·AI 작업 시간 변경을 보존. 별도 이슈 생성은 수행하지 않음.
+- 상태: 사용자 요청으로 PR 게시·병합 진행. 최신 `origin/main`에 UI 커밋을 적용해 AI 카드·AI 작업 시간 변경을 보존. 별도 이슈 생성은 수행하지 않음.
 - PR 브랜치: `feat/web-ux-main`, 최신 `origin/main`(`efe9be5`) 기반. 원래 폴더 `feat/web-ux-refresh`의 UI 커밋 `3818028`만 옮김. 별도 작업 폴더 `/private/tmp/cardnews-ui-pr`에서 통합·검증. 원래 폴더의 제품·스크립트 미저장 변경은 보존.
 - 주요 변경: `web/src/components/Header.tsx`, 새 `ThemeControl.tsx`·`Icon.tsx`, `styles/global.css`·`workspace.css`, 라이브러리·작업실·입력·검토·평가·비교 화면, 새 `/guide`. `web/README.md`·`docs/web-ux.md`, `tests/workspace-ui.test.js`와 `package.json`의 `test:web` 등록.
 - 검증: 최신 main 통합본에서 `npm test` 190개, `npm run test:web` 14개 모두 통과. `npm run web:build`(타입 검사 포함) 통과. 실제 제작/평가/API 저장은 호출하지 않고 모의 응답으로 검사. 320/390px·1440px, 밝게/어둡게 화면 확인.
@@ -269,7 +321,7 @@ git restore --staged products/dalba-toneup-purple eval/inputs/eval-toneup-purple
 - 실행 중인 작업: 없음.
 ## 도구 분담 (이용석 작업, Claude Code · Codex)
 
-2026-10-20 이용석이 정함. 두 도구 모두 GitHub·노션·Figma를 직접 보므로 서로 '학습'시키지 않는다. 대신 **아직 어디에도 안 올라간 상태**(미커밋 변경, 진행 중 작업, 말로 정한 결정)는 이 문서에만 있으니 교대할 때마다 이 문서를 갱신한다. Claude 쪽 개인 메모리는 Codex가 못 본다.
+2026-10-20 이용석이 정함. 두 도구 모두 GitHub·노션를 직접 보므로 서로 '학습'시키지 않는다. 대신 **아직 어디에도 안 올라간 상태**(미커밋 변경, 진행 중 작업, 말로 정한 결정)는 이 문서에만 있으니 교대할 때마다 이 문서를 갱신한다. Claude 쪽 개인 메모리는 Codex가 못 본다.
 
 **바꾸면 안 되는 것**: 카드 제작(대화·웹·평가 모드)과 평가 실행(`npm run eval`)은 **Claude Code로만** 한다. 이 프로젝트는 Claude Code(`claude -p`)가 `CLAUDE.md`·Skill을 따르는 과정 자체를 평가(A5 v1·v2 비교 등)하므로, Codex로 카드를 만들면 실험이 깨진다.
 
@@ -278,7 +330,7 @@ git restore --staged products/dalba-toneup-purple eval/inputs/eval-toneup-purple
 | 실제 카드 제작·수정·최종 승인 (퍼플 등) | Claude Code | 규칙·Skill이 Claude 기준 |
 | `CLAUDE.md`·Skill v2(글 무드) 작성·시험 | Claude Code | Claude가 따를 규칙이라 Claude로 시험 |
 | 평가 실행·결과 분석 | Claude Code | 실행이 `claude -p` |
-| Figma(V2·무드 템플릿)·Canva 배경 | Claude Code | 이 PC에서 Figma 쓰기·Canva가 Claude에 연결됨 |
+| Canva 배경 | Claude Code | 이 PC에서 Canva가 Claude에 연결됨 |
 | 노션 정리·트래커, GitHub 이슈·PR 글(이규동 어투), 제안서 | Claude Code | 긴 맥락·어투 규칙·브라우저 작업 |
 | V2 구성안·근거 화면 코드 다듬기·테스트 | Codex | 코드 구현 집중 |
 | V3 평가 대시보드·V4 버전 비교 구현 | Codex | 화면 코드량 많음 |
@@ -289,7 +341,7 @@ git restore --staged products/dalba-toneup-purple eval/inputs/eval-toneup-purple
 
 규칙: ① 한 폴더는 한 도구만(동시에 쓰면 worktree를 나눔) ② 넘기기 전 커밋 + 이 문서 갱신 ③ 작업 하나 = 이슈 하나 ④ 커밋·push·PR·노션 수정·상대 PR 승인은 이용석 승인 후 ⑤ 공동 결정 사항(아래 '이규동 요청·피드백' 3번)은 임의로 확정하지 않음.
 
-Codex에서 시작할 때: 이 문서의 '현재 작업'·'이규동 요청·피드백'·'다음 행동'을 먼저 읽고, 위 표에서 Codex 몫만 맡는다. Claude Code 몫(카드 제작·평가 실행·Figma·노션 쓰기)이 필요하면 하지 말고 이 문서에 '다음 행동'으로 남긴다.
+Codex에서 시작할 때: 이 문서의 '현재 작업'·'이규동 요청·피드백'·'다음 행동'을 먼저 읽고, 위 표에서 Codex 몫만 맡는다. Claude Code 몫(카드 제작·평가 실행·노션 쓰기)이 필요하면 하지 말고 이 문서에 '다음 행동'으로 남긴다.
 
 ## 이용석 인계 상세
 
@@ -321,15 +373,14 @@ Codex에서 시작할 때: 이 문서의 '현재 작업'·'이규동 요청·피
 
 | 폴더 | 파일 | 이유 |
 |---|---|---|
-| `cardnews-v2plan` | `web/src/screens/project-detail/tabs/PlanEvidenceTab.tsx`(자리표시 → 화면), `plan-evidence.css`(새로, 클래스 `pe-`), `docs/handoff.md`(한 줄) | V2 구성안·근거 화면 1차 구현. Figma V2 확정 전이라 PR 보류 |
+| `cardnews-v2plan` | `web/src/screens/project-detail/tabs/PlanEvidenceTab.tsx`(자리표시 → 화면), `plan-evidence.css`(새로, 클래스 `pe-`), `docs/handoff.md`(한 줄) | V2 구성안·근거 화면 1차 구현. 화면 시안 확정 전이라 PR 보류 |
 | `cardnews-evalinputs` | `products/dalba-toneup-purple/cards.json`·`log.jsonl` | 첫 제작 결과(최종 승인 전). 병합된 브랜치에 있어 그대로 커밋하지 말 것 |
 | `cardnews-handoff` | `docs/handoff.md` | 이 인계 정리 |
 
 ### 저장소 밖에 있는 것 (커밋 대상 아님)
 
 - 템플릿 시제품: v3(장식형)·v4(에디토리얼, Noto Serif KR·Garamond) — 이용석은 v3 투박, v4도 아쉽다고 함. 원인은 사진 소재 부족으로 판단 → 무드별 AI 배경 장면 + 제품 색 보정 방향으로 진행 중. 파일은 Claude 세션 임시 폴더(scratchpad)라 **Codex에서는 안 보임**. 필요하면 다시 만듦.
-- 무드 배경 장면 5종(프리미엄·더마·비건클린·데일리·선케어): Canva에서 생성(원본 1264px, 이용석 Canva 라이브러리). Figma AI는 팀 파일에서 꺼져 있어 실패. 원본은 이용석이 Canva에서 내려받아 폴더에 넣기로 함(미완료).
-- Figma: '02 웹 와이어프레임'에 `V2 구성안·근거 (이용석)` 프레임 `68:403`(초안, 이용석이 고칠 곳 있다고 함·내용 미수령), 새 페이지 `06 무드별 카드 템플릿 (이용석 제안)` `75:2`(빈 페이지).
+- 무드 배경 장면 5종(프리미엄·더마·비건클린·데일리·선케어): Canva에서 생성(원본 1264px, 이용석 Canva 라이브러리). 원본은 이용석이 Canva에서 내려받아 폴더에 넣기로 함(미완료).
 - 노션: 설계 문서 아래 '(제안) 글 무드 · 제품 색 무드 — 이용석'.
 
 ### 실행한 테스트와 결과 (2026-10-20)
@@ -345,7 +396,7 @@ Codex에서 시작할 때: 이 문서의 '현재 작업'·'이규동 요청·피
 - 퍼플 카드 최종 승인·수정 요청 내용 미정, 노션 '테스트·제작 기록' 미입력.
 - 이용석 Claude Code CLI 로그인 안 됨(데스크톱 앱 번들 `claude.exe` 2.1.299, PATH 없음) → 실제 `npm run eval`·웹 모드는 아직 이 PC에서 못 돌림.
 - 노션 트래커의 이용석 행 상태가 실제와 다름(아래 '이규동 요청·피드백' 1번).
-- 확인 못 한 자료: Figma 댓글(읽기 도구 없음), 노션 페이지 댓글, 노션 트래커 새 행(카드 색·평가 내보내기)의 '리뷰' 칸, GitHub·노션 밖 대화(메신저 등).
+- 확인 못 한 자료: 노션 페이지 댓글, 노션 트래커 새 행(카드 색·평가 내보내기)의 '리뷰' 칸, GitHub·노션 밖 대화(메신저 등).
 
 ## 이규동 요청·피드백 (2026-10-20 확인, 이용석 입장)
 
@@ -355,7 +406,7 @@ Codex에서 시작할 때: 이 문서의 '현재 작업'·'이규동 요청·피
 
 | 요청 (원문) | 할 일 | 완료 조건 | 우선 | 상태·선행 | 이규동에게 확인할 것 |
 |---|---|---|---|---|---|
-| V2 구성안·근거 화면 — 노션 트래커, 이규동 handoff '다음 행동 2', [#41](https://github.com/lgdl24/Cardnews-automation/issues/41) | `cardnews-v2plan`을 `origin/main` 위로 옮기고 Figma V2 수정 반영 → PR | `web:build`·`npm test` 통과, 리뷰 이규동 | 높음 (10.29~11.11) | 1차 구현 미커밋 / 선행: Figma V2 수정 내용(이용석) | 탭 틀·`?card=` 주소 공유 방식이 카드 결과 탭과 겹쳐도 되는지 |
+| V2 구성안·근거 화면 — 노션 트래커, 이규동 handoff '다음 행동 2', [#41](https://github.com/lgdl24/Cardnews-automation/issues/41) | `cardnews-v2plan`을 `origin/main` 위로 옮기고 V2 화면 수정 반영 → PR | `web:build`·`npm test` 통과, 리뷰 이규동 | 높음 (10.29~11.11) | 1차 구현 미커밋 / 선행: V2 화면 수정 내용(이용석) | 탭 틀·`?card=` 주소 공유 방식이 카드 결과 탭과 겹쳐도 되는지 |
 | 대화 모드 첫 제작 — 이규동 handoff '다음 행동 2'(#38 리뷰 다음), 노션 트래커 | 카드 수정 요청 반영 → 최종 승인 → 노션 테스트·제작 기록 → 결과 커밋(새 이슈) | `stage: approved`, 기록 입력 | 높음 | 출력 완료·최종 승인 대기 / 선행: 이용석 수정 요청 | 제작 결과(`cards.json`·`log.jsonl`)를 저장소에 올릴지, 이미지 공개 범위(멘토) |
 | 핵심 정보 포함률 지표 — 노션 트래커(10.29~) | 3번 결정 뒤 범위 확정 | — | 중간 | **#29가 `result.json`에서 이미 계산**(`key_info_rate`) → `quality.json`에 따로 넣을지 중복 확인 | 대화 모드 제작물에도 필요한지(체크리스트가 없음) |
 | v1 평가 분석·v2 규칙, 평가 집계·V3 대시보드 — 이규동 handoff '다음 행동 2' | 순서대로 | — | 낮음(11.12~) | 선행: 평가 실제 실행(로그인), #43 | V3 근거: 노션은 W8 바탕이라 적혀 있으나 이용석이 W8 제외 → 화면 근거 다시 정하기 |
@@ -375,7 +426,7 @@ Codex에서 시작할 때: 이 문서의 '현재 작업'·'이규동 요청·피
 | 사항 (원문) | 선택지 | 비고 |
 |---|---|---|
 | 근거 연결률 정의 — `main` handoff '남은 문제', #43에서 화면 설명만 계산에 맞춤 | ① 전체 카드 기준 유지 + 설명 고침 ② 지표 빼거나 바꿈 | 오래 미뤄짐. V2·V3 표시에 영향 |
-| ~~기본 테마 색 조정 반영~~ | **정함(10.21)**: `theme.json`·Figma를 조정값(출력 색)으로 맞춤 → #60 | 출력 결과는 #46 이후와 같음 |
+| ~~기본 테마 색 조정 반영~~ | **정함(10.21)**: `theme.json`을 조정값(출력 색)으로 맞춤 → #60 | 출력 결과는 #46 이후와 같음 |
 | ~~쓴 색을 웹 데이터로 내보낼지~~ | **정함(10.21)**: 내보냄 → 웹 데이터 v0.3 `colors`, V2 카드 결과 '카드 색'(#61) | |
 | 평가 실행 기본 내보내기 — #43 리뷰 포인트 | 기본 포함 / `--eval`일 때만 | |
 | 규칙 버전 v1 유지·변경 — #9·#30 기록, 제안서 #39 | v1 유지 / v2 | 글 무드(해요체 고정 해제)는 v2 후보 |
@@ -425,7 +476,7 @@ Codex에서 시작할 때: 이 문서의 '현재 작업'·'이규동 요청·피
 
 - #67 디자인별 글자 수 기준 (2026-10-22, 클라우드): `npm test` 154개(기본·프리미엄 기준 출력, 카드 색 비움/직접 지정), `npm run test:render` 9개, `npm run test:web` 8개 통과.
 - #61 웹 데이터 v0.3 (2026-10-21, 클라우드): `npm test` 145개(새 export 테스트 — 더 최근 카드별 보고서의 제품 색을 내보내고 대비 표·밝기는 뺌, 색 기록 없는 출력은 `null`·스키마 통과), `tests/plan-evidence-ui.test.js` 7개, `npm run web:build`, `npm run check:web` 통과. V2 카드 결과 '카드 색'을 1280px·375px에서 확인(가로 넘침 없음).
-- #60 기본 테마 색 (2026-10-21, 클라우드): `npm test` 144개(기본 테마 대비 7곳 통과·조정 없음, 옛 값 조정 결과 = 새 값), `npm run test:render` 5개 통과. Figma `color/muted`·`color/primary`가 이미 #685F5A·#A2442A인 것 확인.
+- #60 기본 테마 색 (2026-10-21, 클라우드): `npm test` 144개(기본 테마 대비 7곳 통과·조정 없음, 옛 값 조정 결과 = 새 값), `npm run test:render` 5개 통과.
 - #58 평가 내보내기 리뷰 반영 (2026-10-21, 클라우드): `tests/eval-runner.test.js` 9개 통과 — 이름표 `평가 · v1-base · r1`, 평가 폴더 없이 다른 프로젝트를 `--only`로 내보내도 평가 프로젝트가 목록·폴더에 남음(테스트는 git에 없는 `output/`을 쓰지 않고 웹 데이터 예시로 만듦).
 - #51 배포 전 점검 (2026-10-20, 클라우드): `npm test` 143개 통과(새 `tests/check-web.test.js` 7개 — 예시 데이터 통과, 규격 밖 파일·잔여 폴더·빠진 PNG, `확인 중` 이미지, 키 형태(테스트에서 만든 가짜 값, 오류 메시지에 값 미포함), 빌드 결과 `.env`·`log.jsonl`·소스 맵, CLI 종료 코드). 현재 `web/public/data`·`web/dist` 통과.
 - #49 평가 비교판 (2026-10-20, 클라우드): `npm test` 136개 통과(새 2개 — 정의 검사(description·files 필수, 스크립트 파일 거부), 지시문 덮어쓰기, 가짜 Claude 비교판 실행 시 작업 폴더 `CLAUDE.md`만 바뀌고 `scripts/validate.js`·저장소 `CLAUDE.md`는 그대로, `result.json` 스키마 통과·`notes`). 정의 없는 이름은 `npm run eval -- --variant nope --dry-run`에서 멈춤 확인.
@@ -449,11 +500,10 @@ Codex에서 시작할 때: 이 문서의 '현재 작업'·'이규동 요청·피
 ## 프로젝트 기준 상태 (2026-10-16)
 
 - v0.5: 입력 확인·데이터/근거/글자 수 검증·HTML/PNG 출력·제작 기록·지표·자동 테스트가 있음. 가상 톤업 선크림으로 대화 모드 전체 흐름 확인(`products/toneup-sunscreen-r1`).
-- 실제 제품 자료로 하는 첫 제작은 자료 대기. 가상 결과와 Figma 예시 수치를 성과로 일반화하지 않음.
+- 실제 제품 자료로 하는 첫 제작은 자료 대기. 가상 결과와 화면 예시 수치를 성과로 일반화하지 않음.
 - 내보내기(`npm run export`, #11)와 결과 보기 웹 골격(#13)이 있음. V1은 기본 목록, V2 카드 결과(#15)·제작 과정(#17) 완성. 남은 화면은 이용석 담당(구성안·근거, V3, V4). 웹 모드 제작 화면 S1~S3와 작업 실행기(#21) 있음. 평가 실행기(`npm run eval`)는 작업 실행기 위에 만들 예정. 지시문은 `prompts/web/`·`prompts/eval/`.
-- Figma '02 웹 와이어프레임'의 W3·W4·W5는 #21에서 '로컬 제작 화면(S1~S3)'으로 다시 쓰임(로그인 없음).
 - Mac 작업 폴더(`~/git/Cardnews-automation`)에는 `node_modules/`가 없을 수 있음. 테스트 전에 `npm install`.
-- 노션은 2026-10-16 기준으로 갱신됨. Figma '02 웹 와이어프레임'(W1~W8)은 10.10 관리자 웹 기준이라 노션 '웹 화면 설계'(V1~V4)가 우선.
+- 노션은 2026-10-16 기준으로 갱신됨. 현재 화면 기준은 코드와 노션 '웹 화면 설계'(V1~V4)를 대조해 확인.
 
 ## 남은 문제·미결정
 

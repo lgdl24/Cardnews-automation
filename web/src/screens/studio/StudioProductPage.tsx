@@ -4,13 +4,11 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import {
-  JOB_LABEL, aiBgUrl, aiCardUrl, brandShotUrl, describeProgress, figmaEditedUrl, imageUrl, pngUrl, studioFetch, usePolling, useStudioStatus,
+  JOB_LABEL, aiBgUrl, aiCardUrl, brandShotUrl, describeProgress, imageUrl, pngUrl, studioFetch, usePolling, useStudioStatus,
   type ProductDetail, type Report, type RevisionType, type StudioJob,
 } from '../../studio/api';
 import { STEP_NAMES, errorShort, failureGuide, formatAgo, formatElapsed, inputFieldOf, plainErrorLine, plainWhere, stepStates, workStatus, type StepState } from '../../studio/status';
 import { useIndex } from '../../data/load';
-import { buildZip } from '../../lib/zip';
-import { downloadBlob } from '../../lib/download';
 import { formatDateTime, formatPercent, label } from '../../data/format';
 import type { Labels } from '../../data/types';
 import { ErrorState, Loading } from '../../components/StateView';
@@ -47,7 +45,7 @@ function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: Revis
   const { data, error, refresh, setData } = usePolling(
     () => studioFetch<ProductDetail>(`/products/${encodeURIComponent(id)}`),
     [id],
-    (d) => (d && (d.actions.running || d.ai_card?.running || d.ai_bg?.running || d.figma?.push?.running) ? 2000 : null),
+    (d) => (d && (d.actions.running || d.ai_card?.running || d.ai_bg?.running) ? 2000 : null),
   );
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -190,17 +188,6 @@ function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: Revis
           <div className="fold-group">
             {p.ai_card && <AiCardPanel detail={p} busy={busy || a.running} onMake={(card) => act(`/products/${id}/ai-card`, card ? { card } : {})} />}
             {p.ai_bg && <AiBgPanel detail={p} busy={busy || a.running} onMake={(card) => act(`/products/${id}/ai-bg`, card ? { card } : { stale: true })} onUpload={(card, data) => act(`/products/${id}/ai-bg/upload`, { card, data })} />}
-            {p.figma && p.pngs.length > 0 && (
-              <FigmaPanel
-                detail={p}
-                busy={busy || a.running}
-                onPrepare={() => {
-                  // 팝업 차단을 피하려고 클릭하자마자 피그마 파일을 엶 (준비는 그 뒤에 진행)
-                  if (p.figma?.file_url) window.open(p.figma.file_url, '_blank', 'noopener');
-                  act(`/products/${id}/figma`);
-                }}
-              />
-            )}
             <DesignPanel detail={p} busy={busy} canChange={false} onChange={() => undefined} />
             {(p.brand_page || p.cards?.brand_mood) && <BrandPanel detail={p} />}
             <ValidationPanel validation={p.validation} />
@@ -941,7 +928,7 @@ function AiCardPanel({ detail, busy, onMake }: { detail: ProductDetail; busy: bo
       </summary>
       <div className="fold-body">
         <p className="muted">첫 카드와 마지막 카드를 GPT 이미지(내 컴퓨터의 Codex)로 만들어 최종 카드에 넣어요. 제품은 원본 사진 그대로예요. 문구를 고치면 그 카드만 다시 만들어요.</p>
-        {ai.running && <p className="notice notice-info" role="status">AI 디자인 카드를 만드는 중이에요 ({ai.run?.card ? `${ai.run.card}번` : `${nos.join('·')}번`}). 끝날 때까지 최종 승인·내보내기·피그마는 잠시 기다려요.</p>}
+        {ai.running && <p className="notice notice-info" role="status">AI 디자인 카드를 만드는 중이에요 ({ai.run?.card ? `${ai.run.card}번` : `${nos.join('·')}번`}). 끝날 때까지 최종 승인·내보내기는 잠시 기다려요.</p>}
         {ai.run && (ai.running || failedRun) && ai.run.progress.length > 0 && <pre className={`ai-card-log${failedRun ? ' is-error' : ''}`}>{ai.run.progress.join('\n')}</pre>}
         {!ai.running && missing.length > 0 && (
           <div className="action-bar">
@@ -974,114 +961,6 @@ function AiCardPanel({ detail, busy, onMake }: { detail: ProductDetail; busy: bo
                 </div>
               );
             })}
-          </div>
-        )}
-      </div>
-    </details>
-  );
-}
-
-// ── 피그마에서 편집 (사람이 직접 고치기)
-function FigmaPanel({ detail, busy, onPrepare }: { detail: ProductDetail; busy: boolean; onPrepare: () => void }) {
-  const f = detail.figma!;
-  const [copied, setCopied] = useState(false);
-  const [zipping, setZipping] = useState(false);
-  const edited = f.edited;
-  const changedCards = edited ? edited.cards.filter((c) => c.changed.length) : [];
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(f.code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* 복사 못 하면 보이는 코드를 직접 입력 */
-    }
-  };
-  const downloadEdited = async () => {
-    if (!edited) return;
-    setZipping(true);
-    try {
-      const blob = await buildZip(edited.cards.map((c) => ({ name: `${detail.id}-figma-${c.png}`, url: figmaEditedUrl(detail.id, c.png, c.v) })));
-      downloadBlob(blob, `${detail.id}-figma.zip`);
-    } finally {
-      setZipping(false);
-    }
-  };
-  return (
-    <details className="fold" open={Boolean(f.push?.running || f.push?.ok === false || changedCards.length)}>
-      <summary>
-        <span className="fold-title">피그마에서 편집</span>
-        <span className="fold-meta">
-          {f.push?.running ? <span className="pill pill-running">넣는 중</span> : f.push?.ok === false ? <span className="pill pill-failed">실패</span> : f.push?.ok ? <span className="pill pill-done">넣음</span> : <span className="muted">선택 기능</span>}
-          {changedCards.length > 0 && <span className="pill pill-queued">문구 바뀐 카드 {changedCards.length}</span>}
-        </span>
-      </summary>
-      <div className="fold-body">
-        <p className="muted">
-          {f.auto_push
-            ? '누르면 최종 카드를 피그마 파일의 새 페이지(제품명 · 날짜 시각)에 넣어요. 글자·도형·사진 레이어로 들어가고, AI 디자인 카드는 완성 이미지로 들어가요.'
-            : '카드를 피그마 레이어(글자·도형·사진)로 보내 직접 고칠 수 있어요. 고친 카드는 피그마 플러그인에서 다시 이 화면으로 보내요.'}
-        </p>
-        <div className="action-bar">
-          <button className="btn" type="button" disabled={busy || Boolean(f.push?.running)} onClick={onPrepare}>
-            <Icon name="external" size={16} /> {f.push?.running ? '피그마에 넣는 중…' : f.prepared_at ? '피그마에 다시 넣기 (새 페이지)' : '피그마에서 편집'}
-          </button>
-          {f.push?.ok && f.push.page_url && <a className="btn btn-ghost" href={f.push.page_url} target="_blank" rel="noreferrer">넣은 페이지 열기</a>}
-          {f.file_url && <a className="btn btn-ghost" href={f.file_url} target="_blank" rel="noreferrer">피그마 파일 열기</a>}
-        </div>
-        {f.push && (
-          <div className={`notice${f.push.ok === false ? ' notice-error' : f.push.running ? ' notice-info' : ''}`} role="status">
-            {f.push.running && <p>피그마에 카드를 넣는 중이에요 · 페이지 '{f.push.page_name}'. 피그마 파일을 열어 두면 카드가 생기는 걸 바로 볼 수 있어요.</p>}
-            {f.push.ok && <p>피그마에 넣었어요 · 페이지 '{f.push.page_name}' · {formatDateTime(f.push.finished_at ?? f.push.started_at)}</p>}
-            {f.push.ok === false && <p>피그마에 넣지 못했어요: {f.push.error} — 다시 누르거나, 아래 플러그인으로 가져올 수 있어요.</p>}
-          </div>
-        )}
-        {f.prepared_at && (
-          <details className="figma-manual" open={!f.auto_push}>
-            <summary>플러그인으로 직접 가져오기·고친 카드 보내기 (피그마 데스크톱)</summary>
-            <ol className="figma-steps">
-              <li>피그마 데스크톱에서 <strong>플러그인 › 개발 › 카드뉴스 작업실 연결</strong> 실행 (처음 한 번은 <code>figma-plugin/manifest.json</code> 등록)</li>
-              <li>
-                연결 코드 <button type="button" className="figma-code" onClick={copy} title="눌러서 복사">{f.code}</button>
-                {copied && <span className="muted" role="status"> 복사했어요</span>} → 연결 → <strong>{detail.name}</strong> → 가져오기. 가져올 때마다 새 페이지가 생겨 이전에 고친 페이지는 그대로 남아요.
-              </li>
-              <li>다 고쳤으면 그 페이지를 연 채로 <strong>고친 카드를 웹으로 보내기</strong>를 누르면 아래에 나와요.</li>
-            </ol>
-            <p className="muted">준비한 시각 {formatDateTime(f.prepared_at)} · 작업실을 다시 켜면 연결 코드가 바뀌어요.</p>
-          </details>
-        )}
-        {edited && (
-          <div className="figma-edited">
-            <h4 className="panel-subtitle">피그마에서 고친 카드 · {formatDateTime(edited.received_at)}{edited.page && <span className="muted"> · 페이지 '{edited.page}'</span>}</h4>
-            {changedCards.length > 0 ? (
-              <div className="notice notice-warn" role="status">
-                <p>[주의] 피그마에서 문구가 바뀐 카드가 있어요. 이 문구는 원문 근거 검증을 거치지 않았어요. 문구를 바꾸려면 작업실의 수정 요청으로 고치는 게 원칙이에요.</p>
-                <ul>
-                  {changedCards.flatMap((c) =>
-                    c.changed.map((x) => (
-                      <li key={`${c.file}-${x.name}`}>
-                        {c.file} · {x.name.replace(/ \(글자\)$/, '')}: {x.before === null ? '(새 글자)' : `“${x.before.replace(/\n/g, ' ')}”`} → {x.after === null ? '(지움)' : `“${x.after.replace(/\n/g, ' ')}”`}
-                      </li>
-                    )),
-                  )}
-                </ul>
-              </div>
-            ) : (
-              <p className="muted">문구는 승인본과 같아요 (디자인만 바뀜).</p>
-            )}
-            <ul className="card-review">
-              {edited.cards.map((c) => (
-                <li key={c.file} className="card-review-item">
-                  <a href={figmaEditedUrl(detail.id, c.png, c.v)} target="_blank" rel="noreferrer">
-                    <img src={figmaEditedUrl(detail.id, c.png, c.v)} alt={`피그마에서 고친 ${c.file}`} width={1080} height={1080} loading="lazy" />
-                  </a>
-                  <p className="card-review-text">{c.file}</p>
-                </li>
-              ))}
-            </ul>
-            <div className="action-bar">
-              <button className="btn" type="button" disabled={zipping} onClick={downloadEdited}><Icon name="download" size={16} /> {zipping ? 'ZIP 만드는 중…' : '고친 카드 ZIP 받기'}</button>
-            </div>
           </div>
         )}
       </div>

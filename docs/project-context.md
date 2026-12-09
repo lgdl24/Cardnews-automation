@@ -25,6 +25,7 @@ Claude Code·Codex가 프로젝트를 개발할 때 함께 읽는 기준이다. 
 - 범위 밖: Agent SDK 제작 엔진, 일반 사용자 회원·결제 서비스, 서버 DB, Docker 배포, API 사용료·토큰/비용 지표, 후기 자동 수집, 웹 테마 편집.
 - **2026-12-02 공동 개발**: 이규동·이용석의 고정 담당 구분 없이 코드·화면·규칙·평가를 함께 보완한다. 공동 작업 목록은 [work-plan.md](work-plan.md)이며 작업별 목표·완료 기준·수정 파일·검증 결과·다음 행동을 남긴다. 같은 체크아웃과 파일을 동시에 수정하지 않는다. 과거 평가의 작성자·승인 기록은 보존한다. 연결 규격 3개(`docs/card-data-spec.md`, `docs/web-data-spec.md`, `docs/eval-spec.md`)를 함께 맞추고, main 병합은 기존대로 저장소 관리자가 결정한다.
 - 소프트웨어 개발은 Claude Code와 Codex를 교대로 사용한다. 개발 도구 교대만으로 제작 엔진이나 평가 조건을 바꾸지 않는다.
+- **2026-12-07 제작 도구 결정(이용석)**: 카드 제작과 수정은 Claude→GPT 생성과 작업실의 검토·수정 요청으로 진행하고 결과는 PNG·ZIP으로 받는다. 외부 디자인 편집 도구 연동은 사용하지 않는다.
 
 ## 유지할 설계와 이유
 
@@ -44,23 +45,21 @@ Claude Code·Codex가 프로젝트를 개발할 때 함께 읽는 기준이다. 
 ## 자료를 읽는 순서와 범위
 
 - 사용자의 최신 명시적 결정과 작업 범위를 확인하고, 이 문서·인수인계·실제 변경 파일을 대조한다.
-- 기획·우선순위는 노션, 화면·배치는 Figma, 현재 동작·규격 값은 저장소 코드·설정·검증 결과에서 확인한다. 계획을 구현 완료로, 예시 숫자를 측정 결과로 취급하지 않는다.
+- 기획·우선순위는 노션에서, 화면·배치·현재 동작·규격 값은 저장소 코드·설정·검증 결과에서 확인한다. 계획을 구현 완료로, 예시 숫자를 측정 결과로 취급하지 않는다.
 - 자료가 충돌하면 수정 날짜와 근거를 확인하고 차이를 알린다. 근거 없이 범위·설계·평가 기준을 바꾸지 않는다.
-- 매번 저장소·노션·Figma 전체를 다시 읽지 않는다. 아래에서 현재 작업에 필요한 자료만 연다. 외부 연결이 없으면 확인된 요약으로 가능한 작업을 진행하고, 재확인이 필요한 부분을 구분해 기록한다.
+- 매번 저장소·노션 전체를 다시 읽지 않는다. 아래에서 현재 작업에 필요한 자료만 연다. 외부 연결이 없으면 확인된 요약으로 가능한 작업을 진행하고, 재확인이 필요한 부분을 구분해 기록한다.
 
 | 작업 | 먼저 확인할 원본 |
 |---|---|
 | 설치·명령·협업 | [README](../README.md), [CONTRIBUTING](../CONTRIBUTING.md), [package.json](../package.json), [.nvmrc](../.nvmrc) |
 | 입력·데이터 규격 | [입력 양식](input-form.md), [데이터 명세](card-data-spec.md), [입력 설정](../config/input-form.json), [JSON 스키마](../schemas/cards.schema.json) |
-| 문구·템플릿·디자인 | [문체](style-guide.md), [템플릿 기준](../config/templates.json), [테마](../config/theme.json), [출력 CSS](../templates/base.css), 관련 Figma 화면 |
+| 문구·템플릿·디자인 | [문체](style-guide.md), [템플릿 기준](../config/templates.json), [테마](../config/theme.json), [출력 CSS](../templates/base.css) |
 | 기록·지표·분석 | [이벤트 명세](event-log-spec.md), [수정 유형](../config/revision-types.json), [규칙 버전](../config/skill-version.json), [분석 코드](../scripts/lib/analysis.js) |
 | 결과 보기 웹 | 노션 설계 문서의 '웹 화면 설계'(V1~V4)·'데이터 명세'(웹 데이터 초안)·'시스템 아키텍처'. 웹 데이터 규격은 `docs/web-data-spec.md`. `prompts/web/`은 웹 모드, `prompts/eval/`은 평가 모드 작업 지시문. 웹 모드 화면 S1~S3는 `web/README.md`. |
 
 ## 외부 기획·디자인
 
 - [노션 프로젝트](https://app.notion.com/p/3f56bcfa1f8a81c1963ed6a143bd0b3f), [개발 계획서](https://app.notion.com/p/3f56bcfa1f8a8188a029dfbab57ff761), [작업 트래커](https://app.notion.com/p/3f56bcfa1f8a8183a004cacf7e42712b), [설계 문서](https://app.notion.com/p/3f56bcfa1f8a81989850c1f231b38699), [분석 설계](https://app.notion.com/p/3f56bcfa1f8a81f68cc3ee29a152453f), [멘토 확인 사항](https://app.notion.com/p/3f56bcfa1f8a819d91a9d3d5137d9652).
-- [Figma 웹 화면](https://www.figma.com/design/99B0tFXeKR78DTdCcN1hNu/?node-id=5-3) (10.10 관리자 웹 기준. 10.16부터는 노션 '웹 화면 설계' V1~V4가 우선하며 W2·W6~W8만 참고): W1 로그인, W2 프로젝트 목록, W3 입력, W4 진행, W5 구성안 확인, W6 카드 검토, W7 결과·다운로드, W8 분석 대시보드. 핵심 W6은 카드 미리보기와 문구·원문 근거를 나란히 배치한다.
-- [Figma 템플릿](https://www.figma.com/design/99B0tFXeKR78DTdCcN1hNu/?node-id=5-4): cover/image/description 3종, 기본 5장. [토큰](https://www.figma.com/design/99B0tFXeKR78DTdCcN1hNu/?node-id=5-5)은 `config/theme.json`과 맞춘다. Figma의 Noto Sans KR은 실제 출력 Pretendard의 대체 글꼴이다.
 - 대시보드 수치와 일일 생성 횟수는 와이어프레임 예시다. 실제 성과·운영 한도로 확정하지 않는다. 오래된 노션 표지 기준보다 현재 `config/templates.json`의 측정 기준을 확인한다.
 
 ## 평가와 미결정

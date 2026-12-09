@@ -18,7 +18,6 @@ const { paths, loadInput, readJson, requireProductId, inheritGroup } = require('
 const { officePreviewOf } = require('./lib/office-preview');
 const { pad, launchBrowser } = require('./lib/card-html');
 const { cardKey, staleTargets, applyAiCards, aiTargets, freshRecord, restoreOfficeTemplates, fullSeries } = require('./lib/ai-cards');
-const { styleRefsDir } = require('./lib/style-refs');
 const { materialPages } = require('./lib/product-material');
 const { stampProduct } = require('./lib/ai-disclosure');
 
@@ -36,9 +35,9 @@ const LAYOUT = {
   'office-5': { text: 'typographic closing with a wide accent plane, a single clear statement, and an echo of the cover lighting' },
 };
 
-function textLines(copy) {
+function textLines(copy, { kicker = false } = {}) {
   const out = [];
-  if (copy.badge) out.push(`- small rounded badge: ${copy.badge}`);
+  if (copy.badge) out.push(`- ${kicker ? 'small unboxed kicker' : 'small rounded badge'}: ${copy.badge}`);
   const t = String(copy.title || '').split('\n').filter(Boolean);
   if (t.length) out.push(`- headline (${t.length} line${t.length > 1 ? 's' : ''}):\n${t.map((x) => `    ${x}`).join('\n')}`);
   if (copy.subtitle) out.push(`- subtitle: ${copy.subtitle.replace(/\n/g, ' ')}`);
@@ -53,27 +52,13 @@ const HANDS_RULE = 'You may show one cropped close-up of hands or a small skin a
 
 // 브랜드 실제 카드 참고 (AI_STYLE_REFS 폴더, 저장소 밖). 장마다 가까운 실제 카드 한 장을 첨부해 사진·글자 문법을 맞춤
 // 폴더에 kind 이름 파일(office-1.png …)이 있으면 그걸, 없으면 아래 기본 이름을 씀 (닥터멜락신 공식 인스타, 2026-12-07)
-const STYLE_FILES = {
-  'office-1': 'reel-DfzDROCPWGT.png',
-  'office-2': 'reel-DfUKBXwhO2o.png',
-  'office-3': 'DfmKmW2G3nl-1.png',
-  'office-4': 'reel-DgPWatiPZ4o.png',
-  'office-5': 'reel-DgXA_9Pv_DU.png',
-};
-// 브랜드 참고 모드의 제품 자리: 실제 카드처럼 제품을 크게 (화면 높이의 70~80%)
+// 공유 도우미는 카드별 명시 파일과 기존 이름을 같은 우선순위로 찾습니다.
+const { STYLE_FILES, styleRefOf } = require('./lib/ai-style-reference');
 const STYLE_BOX = {
   'office-1': { h: 0.8, cx: 0.64, bottom: 0.96, maxw: 0.5 },
-  // 2번도 표지와 같은 자리·크기 (왼쪽 배치·72% 크기는 시험 8번 모두 GPT가 제품을 옮기거나 줄여 그림)
+  // main의 제품 잠금 실험에서 안정적으로 통과한 위치를 유지합니다.
   'office-2': { h: 0.8, cx: 0.64, bottom: 0.96, maxw: 0.5 },
 };
-function styleRefOf(kind, dir = styleRefsDir()) {
-  if (!dir) return null;
-  for (const name of [`${kind}.png`, STYLE_FILES[kind]].filter(Boolean)) {
-    const file = path.join(dir, name);
-    if (fs.existsSync(file)) return file;
-  }
-  return null;
-}
 
 // 장 역할만 정하고, 장면·구도·글자 자리는 제품 핵심 소구점에서 정한 아트 디렉션을 따름 (표지가 정하고 2~5장은 이어받음)
 //   (예전엔 버블·구슬, 글자 자리까지 고정해서 어떤 제품이든 같은 틀로 나옴 → 2026-12-08 시연 제품 피드백)
@@ -84,6 +69,16 @@ const STYLE_LAYOUT = {
   'office-4': 'how-to card. A full-bleed photograph of the moment or routine of use the material describes, without people. The text items form a short list, each with its first words bold.',
   'office-5': 'closing card. A calm, full-bleed scene that echoes the cover and leaves the selling point as the last impression.',
 };
+
+const MATERIAL_DIRECTION = `Art direction from the observed Dr.Melaxin carousel and reel frames:
+- Visual richness comes from one large photographic subject, edge cropping, directional light, contact shadows and near/far focus, not extra UI ornaments. Give each card a different visual weight while keeping the same family of light and type.
+- Keep a quiet area behind text within the scene, rather than a detached white label pasted over it. White studio scenes can be rich through scale and shadow; do not fill every card with the same saturated bubbles.
+- Material highlights should be broad and physically coherent, with subtle irregularity and a believable meniscus. Avoid chrome-like plastic cream, cartoon foam, floating stock props, radial halos and confetti.
+- Use the reference's balance of neutral tones and one line accent. Keep actual package colors unchanged. Do not tint a cream or liquid to match the accent or claim its generated appearance is the real product texture.
+- Separate an unboxed small kicker, a compact bold Korean sans-serif headline and a lighter supporting line. Give only one key phrase visual emphasis; never invent a new claim, name, number or decorative word.
+- Use beads or capsules only when they appear in the attached style reference and the product material supports them.
+- Reference imagery supplies art direction only. Do not transfer its text, logo, product, person, before/after, ingredient or scientific claims into this card.`;
+
 
 // 소구점별 아트 디렉션 예시 (GPT가 고르는 방향을 보여 주는 것뿐, 그대로 고르라는 목록은 아님)
 const ART_DIRECTION = `Art direction: first decide one art direction that expresses this product's key selling point, then keep it for the whole series. It covers the setting, the light and time of day, the camera angle and distance, how much empty space there is, and where the text block sits (choose the calmest area of that composition: upper left, lower left, top center, or a clean side band). Let the selling point choose, for example:
@@ -131,6 +126,7 @@ function buildStylePrompt(kind, copy, withProduct, hasReference, mood = '', hasM
 ${files}
 ${product}
 ${source}
+${MATERIAL_DIRECTION}
 Product mood (source material, for choosing the scene only; never write these words on the card):
 ${mood || '- not given: read the mood from the product photo and the approved words'}
 Build the scene from this product's own world: its real formula texture (oil, lotion, cream, gel, foam, powder…), its key ingredients in natural form (flowers, seeds, fruit, leaves…), the feel of its package (color, material, finish) and the moment it is used. Choose props that fit this product; do not use bubbles, spheres or beads unless the product material or facts point to them.
@@ -141,7 +137,7 @@ ${cover}
 Typography like the reference: small and precise, never poster-sized. A small kicker line, a bold modern Korean sans-serif headline where only the key word is in the point color, and a small line under it. Keep the whole text block compact, under a third of the card, in the place the art direction chose, never over the product.
 It must look photographed, not generated: no illustrations, no flat vector shapes, no cartoon 3D, no icons, no frames or boxes, no other products or packages, no people or hands.
 Typeset only these exact approved words. Preserve spelling and do not add claims, numbers, people, healthcare imagery, logos or other text:
-${textLines(copy)}
+${textLines(copy, { kicker: true })}
 Use the image tool for the image and reply only with ./out.png.`;
 }
 
@@ -160,8 +156,9 @@ function buildOfficePrompt(kind, copy, withProduct, hasReference, hasStyle = fal
 ${source}
 ${reference}
 Use the same bold modern Korean sans-serif, clear hierarchy, accent and lighting throughout the series. For this individual slide, use this composition: ${LAYOUT[kind].text}. Use designed negative space and simple depth rather than repeated boxes or a plain text sheet.
+${MATERIAL_DIRECTION}
 Typeset only these exact approved words. Preserve spelling and do not add claims, ${hands ? 'faces, endorsements' : 'people'}, healthcare imagery, logos or other text:
-${textLines(copy)}
+${textLines(copy, { kicker: true })}
 Use the image tool for the image and reply only with ./out.png.`;
 }
 

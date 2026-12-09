@@ -279,37 +279,11 @@ export interface ProductDetail extends ProductSummary {
   export: { listed: boolean; exported_at: string | null };
   actions: Actions;
   design?: DesignInfo;
-  figma?: FigmaInfo;
   ai_card?: AiCardInfo | null;
   /** 무드 '브랜드'의 카드별 GPT 배경 (A안: 배경만 GPT, 글자는 코드) */
   ai_bg?: AiBgInfo | null;
   /** 브랜드 URL·상세페이지 스냅샷 상태 (입력에 브랜드 URL이 있을 때) */
   brand_page?: BrandInfo | null;
-}
-
-/** 피그마에서 직접 고치기: 연결 코드, 피그마 파일, 준비 시각, 피그마에서 돌려받은 카드 */
-export interface FigmaInfo {
-  code: string;
-  file_url: string | null;
-  /** 로컬 Claude Code의 피그마 연결로 바로 넣기 (꺼져 있으면 플러그인으로 가져오기) */
-  auto_push?: boolean;
-  push?: {
-    running: boolean;
-    ok: boolean | null;
-    page_name: string | null;
-    page_id: string | null;
-    error: string | null;
-    started_at: string;
-    finished_at: string | null;
-    progress: string[];
-    page_url: string | null;
-  } | null;
-  prepared_at: string | null;
-  edited: {
-    received_at: string;
-    page: string | null;
-    cards: { file: string; png: string; v: number; changed: { name: string; before: string | null; after: string | null }[] }[];
-  } | null;
 }
 
 /** AI 디자인 카드(첫·마지막 카드, GPT 이미지 + 원본 제품 잠금): 실행 상태와 카드별 결과 */
@@ -487,7 +461,6 @@ export const IG_ACTIVE: IgState[] = ['requested', 'preparing', 'opening_url', 'u
 
 export const pngUrl = (id: string, file: string, v?: number) => `${BASE}/products/${encodeURIComponent(id)}/files/png/${file}${v ? `?v=${v}` : ''}`;
 export const aiCardUrl = (id: string, file: string, v?: number) => `${BASE}/products/${encodeURIComponent(id)}/files/ai-card/${file}${v ? `?v=${v}` : ''}`;
-export const figmaEditedUrl = (id: string, file: string, v?: number) => `${BASE}/products/${encodeURIComponent(id)}/files/figma-edited/${file}${v ? `?v=${v}` : ''}`;
 export const aiBgUrl = (id: string, file: string, v?: number) => `${BASE}/products/${encodeURIComponent(id)}/files/ai-bg/${file}${v ? `?v=${v}` : ''}`;
 export const brandShotUrl = (id: string, file: string, v?: number) => `${BASE}/products/${encodeURIComponent(id)}/files/brand/${file}${v ? `?v=${v}` : ''}`;
 export const peopleUrl = (file: string, v?: number) => `${BASE}/people/files/${encodeURIComponent(file)}${v ? `?v=${v}` : ''}`;

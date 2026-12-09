@@ -26,7 +26,7 @@ test('템플릿에서 글자가 색 위에 놓이는 7곳을 검사한다', () =
   }
 });
 
-test('기본 테마: 7곳 모두 4.5 이상이라 출력할 때 조정이 없다 (theme.json = 실제 출력 색 = Figma)', () => {
+test('기본 테마: 7곳 모두 4.5 이상이라 출력할 때 조정이 없다 (theme.json = 실제 출력 색)', () => {
   const bad = checkContrast(theme.color).filter((c) => !c.ok).map((c) => `${c.fg}/${c.bg} ${c.ratio}`);
   assert.deepEqual(bad, []);
   const r = adjustContrast(theme.color);

@@ -134,7 +134,7 @@ test('예시 제품 입력에는 지시문 형태 문장이 없다 (오탐 확�
   assert.deepEqual(findInstructionLike(read(`products/${SAMPLE_ID}/input.md`)), []);
 });
 
-// ── 디자인 토큰: 템플릿은 색을 직접 쓰지 않고 theme.json(= Figma color/* 변수)의 토큰만 씀
+// ── 디자인 토큰: 템플릿은 색을 직접 쓰지 않고 theme.json의 토큰만 씀
 test('템플릿이 쓰는 색 변수는 모두 theme.json에 있고, 색 값을 직접 쓰지 않는다', () => {
   const theme = readJson('config/theme.json');
   const files = ['templates/base.css', ...templateKeys.map((k) => templates[k].file)];

@@ -1,6 +1,6 @@
 // V2 구성안·근거 — 담당 이용석
 // 읽는 데이터: project.json analysis · sources · cards[](intent · evidence · copy · chars · cautions · revisions) · plan_revisions · quality
-// 레이아웃: Figma 'V2 구성안·근거 (이용석)' 68:403, 노션 '웹 화면 설계' 'V2 구성안·근거 레이아웃'
+// 레이아웃: 노션 '웹 화면 설계' 'V2 구성안·근거 레이아웃'
 //   위: 핵심 메시지 + 근거 칩, 카드 번호
 //   가운데: 왼쪽 선택한 카드 PNG / 오른쪽 카드 구성 → 문구↔원문 → [주의]·글자 수 → 수정 요청 이력
 //   아래: 구성안 전체 표, 구성안 수정 이력, [참고] 카드에 쓰이지 않은 원문
