@@ -123,6 +123,8 @@ export interface ProductSummary {
   thumb?: { file: string; v: number } | null;
   png_count?: number;
   ai_busy?: boolean;
+  /** 삭제를 지금 할 수 없는 이유 (서버에서 요청 시 다시 확인) */
+  delete_blocked?: string | null;
   office_preview?: { pdf?: boolean; notice: string | null; pending?: 'design' };
   office_attention?: string;
   /** 마지막으로 끝난 작업 (job_finished 기록) */

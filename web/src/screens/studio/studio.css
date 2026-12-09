@@ -31,6 +31,16 @@
 .studio-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .studio-detail-title { min-width: 0; }
 .studio-detail-head .pill { margin-top: 6px; }
+.product-detail-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.studio-grid > li { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.studio-grid > li > .studio-tile { height: auto; flex: 1; }
+.studio-grid > li > .product-delete-button { width: 100%; }
+.btn.product-delete-button { color: var(--st-failed); }
+.btn.product-delete-button:hover, .btn.product-delete-button:focus-visible { color: var(--st-failed); background: var(--st-failed-bg); }
+.product-delete-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.btn.product-delete-confirm { color: #fff; background: #b42332; border-color: #b42332; }
+.btn.product-delete-confirm:hover, .btn.product-delete-confirm:focus-visible { color: #fff; background: #8d1d29; border-color: #8d1d29; }
+.btn.product-delete-confirm:disabled { opacity: .5; }
 .stepper { list-style: none; margin: 24px 0 8px; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .step { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); min-width: 0; }
 .step-dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--text-2); font-variant-numeric: tabular-nums; }

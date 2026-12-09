@@ -134,6 +134,94 @@ test('외부 편집 연결을 제거해도 제품 조회는 동작하고 이전 
   }
 });
 
+test('제품 삭제는 전체 폴더·웹 내보내기·해당 작업 보고서를 제거하고 다른 제품을 보존해요', async () => {
+  const s = await startServer();
+  try {
+    const id = 'delete-one';
+    for (const product of [id, 'keep-one']) assert.equal((await s.call('POST', '/products', { id: product, ...formValues() })).status, 201);
+    const root = path.dirname(s.productsDir);
+    const product = path.join(s.productsDir, id);
+    const web = path.join(root, 'web');
+    const entries = [{ id, kind: 'production' }, { id: 'keep-one', kind: 'production' }];
+    fs.mkdirSync(path.join(product, 'output', 'ai-card', 'work'), { recursive: true });
+    fs.writeFileSync(path.join(product, 'output', 'ai-card', 'work', 'prompt.txt'), '시험');
+    fs.mkdirSync(path.join(web, 'projects', id), { recursive: true });
+    fs.mkdirSync(path.join(web, 'projects', 'keep-one'), { recursive: true });
+    fs.writeFileSync(path.join(web, 'index.json'), JSON.stringify({ projects: entries }));
+    fs.writeFileSync(s.exportConfigFile, JSON.stringify({ projects: entries }));
+    fs.mkdirSync(path.join(root, 'reports'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'reports', 'delete.json'), JSON.stringify({ product_id: id }));
+    fs.writeFileSync(path.join(root, 'reports', 'keep.json'), JSON.stringify({ product_id: 'keep-one' }));
+    assert.equal((await s.call('DELETE', `/products/${id}`, undefined, { 'x-studio': '' })).status, 403);
+    assert.deepEqual((await s.call('DELETE', `/products/${id}`)).body, { id, deleted: true });
+    for (const file of [product, path.join(web, 'projects', id), path.join(root, 'reports', 'delete.json')]) assert.equal(fs.existsSync(file), false);
+    for (const file of [s.exportConfigFile, path.join(web, 'index.json')]) assert.deepEqual(JSON.parse(fs.readFileSync(file)).projects, [entries[1]]);
+    assert.equal(fs.existsSync(path.join(root, 'reports', 'keep.json')), true);
+    assert.equal(fs.existsSync(path.join(web, 'projects', 'keep-one')), true);
+    assert.deepEqual((await s.call('GET', '/products')).body.products.map(p => p.id), ['keep-one']);
+    assert.equal((await s.call('GET', `/products/${id}`)).status, 404);
+    assert.equal((await s.call('GET', `/products/${id}/files/images/main.png`)).status, 404);
+    assert.equal((await s.call('POST', '/products', { id, ...formValues() })).body.job, null, '같은 제품ID로 다시 만들 때 삭제된 작업 기록이 나타나지 않음');
+  } finally { s.close(); }
+});
+
+test('제품 삭제는 제작·예약·미확인 게시와 다른 프로세스의 게시 잠금 중에 거부해요', async () => {
+  const s = await startServer({ igSchedule: false });
+  try {
+    const id = 'delete-busy';
+    const route = `/products/${id}`;
+    await s.call('POST', '/products', { id, ...formValues() });
+    const dir = path.join(s.productsDir, id);
+    const marker = path.join(dir, '.job.json');
+    fs.writeFileSync(marker, '{}');
+    assert.equal((await s.call('DELETE', route)).status, 409);
+    fs.unlinkSync(marker);
+    const stateFile = path.join(dir, 'output', 'instagram', 'ig-publish.json');
+    fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+    const writeState = (current, schedule) => fs.writeFileSync(stateFile, JSON.stringify({ current, schedule, published: [], history: [] }));
+    for (const [current, schedule] of [[null, { state: 'scheduled' }], [{ state: 'publishing' }, null], [{ state: 'unknown' }, null]]) {
+      writeState(current, schedule);
+      assert.equal((await s.call('DELETE', route)).status, 409);
+      assert.equal(fs.existsSync(dir), true);
+    }
+    writeState(null, null);
+    const release = require('../scripts/lib/ig-publish-lock').createPublishLock(s.productsDir).acquire({ id, operation: 'publish' });
+    try { assert.equal((await s.call('DELETE', route)).status, 409); } finally { release(); }
+    assert.equal((await s.call('DELETE', route)).status, 200);
+  } finally { s.close(); }
+});
+
+test('제품 삭제 전에 내보내기 목록을 읽지 못하면 원본 폴더를 보존해요', async () => {
+  const s = await startServer();
+  try {
+    const id = 'delete-failed';
+    await s.call('POST', '/products', { id, ...formValues() });
+    fs.writeFileSync(s.exportConfigFile, '{');
+    assert.equal((await s.call('DELETE', `/products/${id}`)).status, 500);
+    assert.equal(fs.existsSync(path.join(s.productsDir, id, 'input.md')), true);
+  } finally { s.close(); }
+});
+
+test('웹 제작 중이거나 대기열에 있는 제품은 삭제할 수 없어요', async () => {
+  let finish;
+  const gate = new Promise(resolve => { finish = resolve; });
+  const s = await startServer({ runJob: async () => { await gate; return { ok: false }; } });
+  try {
+    for (const id of ['delete-running', 'delete-queued']) {
+      assert.equal((await s.call('POST', '/products', { id, ...formValues() })).status, 201);
+      assert.equal((await s.call('POST', `/products/${id}/jobs`, { kind: 'plan' })).status, 202);
+    }
+    for (const id of ['delete-running', 'delete-queued']) {
+      assert.equal((await s.call('DELETE', `/products/${id}`)).status, 409);
+      assert.equal(fs.existsSync(path.join(s.productsDir, id, 'input.md')), true);
+    }
+    finish();
+    await s.waitIdle();
+    assert.equal((await s.call('DELETE', '/products/delete-running')).status, 200);
+    assert.equal((await s.call('DELETE', '/products/delete-queued')).status, 200);
+  } finally { finish(); s.close(); }
+});
+
 test('입력 저장: Mac 한글 이미지 이름(자모를 푼 NFD)도 완성형 이름으로 저장해요 (#132)', async () => {
   const s = await startServer();
   try {
