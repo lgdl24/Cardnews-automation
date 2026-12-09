@@ -47,20 +47,12 @@ async function controlContrast(control) {
 const summary=id=>({...index.projects[0],id,product_name:id==='alpha'?'Alpha serum':'Beta cream',thumbnail:index.projects[0].thumbnail});
 
 test('theme follows system, can be overridden, and survives navigation and reload',async t=>{
- const page=await open(t,'/',{scheme:'dark'});assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
- await capture(page,'library-dark');await page.getByLabel('화면 테마').selectOption('light');
- await page.getByRole('link',{name:'이용 가이드',exact:true}).click();assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+ const page=await open(t,'/guide',{scheme:'dark'});assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+ await page.getByLabel('화면 테마').selectOption('light');
+ await page.getByRole('link',{name:'결과 비교',exact:true}).click();assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
  await page.reload();assert.equal(await page.getByLabel('화면 테마').inputValue(),'light');
  await page.getByLabel('화면 테마').selectOption('system');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
  await page.emulateMedia({colorScheme:'light'});await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
-});
-test('library search and kind filters survive reload; empty results can be reset',async t=>{
- const page=await open(t);
- await page.getByRole('searchbox',{name:'프로젝트 검색'}).fill('no-such-product');
- await page.getByText('검색 조건에 맞는 프로젝트가 없어요').waitFor();assert.equal(new URL(page.url()).searchParams.get('q'),'no-such-product');
- await page.reload();assert.equal(await page.getByRole('searchbox',{name:'프로젝트 검색'}).inputValue(),'no-such-product');
- await page.getByRole('button',{name:'검색·필터 초기화'}).click();await page.locator('.project-card').first().waitFor();assert.equal(await page.locator('.project-card').count(),index.projects.length);
- await capture(page,'library-light');await noOverflow(page);
 });
 test('comparison loads real project-relative PNG paths, detects same selection, and works on mobile',async t=>{
  const page=await open(t,'/compare',{width:390});
@@ -74,12 +66,12 @@ test('comparison loads real project-relative PNG paths, detects same selection, 
  await page.getByText('자유 비교입니다.',{exact:false}).waitFor();await noOverflow(page);await capture(page,'compare-mobile');
  await page.getByLabel('비교할 두 번째 결과').selectOption('alpha');await page.getByText('서로 다른 두 결과를 선택해주세요').waitFor();
 });
-test('guide, evaluation and project review routes work in dark mode at 320px',async t=>{
+test('guide, home redirect and project review routes work in dark mode at 320px',async t=>{
  const page=await open(t,'/guide',{width:320,scheme:'dark'});await noOverflow(page);
- for(const url of ['/eval','/studio','/projects/toneup-sunscreen-r1','/projects/toneup-sunscreen-r1/plan','/projects/toneup-sunscreen-r1/timeline']){
+ for(const url of ['/studio','/projects/toneup-sunscreen-r1','/projects/toneup-sunscreen-r1/plan','/projects/toneup-sunscreen-r1/timeline']){
   await page.goto(origin+url,{waitUntil:'networkidle'});await noOverflow(page);assert.equal(await page.getByText('화면을 그리다 오류가 났어요').count(),0);
  }
- await page.goto(origin+'/',{waitUntil:'networkidle'});await capture(page,'library-mobile-dark');
+ await page.goto(origin+'/',{waitUntil:'networkidle'});assert.equal(new URL(page.url()).pathname,'/studio');
 });
 
 async function openOffice2D(t, options) {

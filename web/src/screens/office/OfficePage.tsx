@@ -287,7 +287,6 @@ export function OfficePage() {
             <button type="button" onClick={() => setFlat((previous) => !previous)}>{flat ? '3D로 보기' : '2D로 보기'}</button>
             {!flat && <button type="button" onClick={() => setReset((previous) => previous + 1)}>시점 초기화</button>}
             <Link to="/studio">수동 작업실</Link>
-            <Link to="/">콘텐츠 라이브러리</Link>
           </div>
         </details>
       </nav>

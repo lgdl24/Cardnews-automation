@@ -7,8 +7,6 @@ const menu: { to: string; label: string; icon: IconName; match: (p: string) => b
   { to: '/studio', label: '제작 작업실', icon: 'studio', match: (p) => p.startsWith('/studio') },
   { to: '/office', label: 'AI 오피스', icon: 'monitor', match: (p) => p === '/office' },
   { to: '/review', label: '후기 리뉴얼 제안', icon: 'layers', match: (p) => p === '/review' },
-  { to: '/', label: '콘텐츠 라이브러리', icon: 'grid', match: (p) => p === '/' || p.startsWith('/projects') },
-  { to: '/eval', label: '평가 대시보드', icon: 'chart', match: (p) => p.startsWith('/eval') },
   { to: '/compare', label: '결과 비교', icon: 'compare', match: (p) => p.startsWith('/compare') },
 ];
 
@@ -23,7 +21,7 @@ export function Header() {
     <>
       <a href="#main" className="skip-link">본문으로 건너뛰기</a>
       <aside className="sidebar">
-        <Link to={status ? '/studio' : '/'} className="brand" aria-label="Cardnews Studio 홈">
+        <Link to="/studio" className="brand" aria-label="Cardnews Studio 홈">
           <span className="brand-symbol" aria-hidden="true"><Icon name="layers" size={18} /></span>
           <span className="brand-text">Cardnews<span className="brand-sub">카드뉴스 작업실</span></span>
         </Link>
