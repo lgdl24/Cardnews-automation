@@ -14,8 +14,7 @@ export function StudioOff() {
         <pre className="code-block">npm run studio{'\n'}# → http://127.0.0.1:5173/studio</pre>
         <p className="muted">Claude Code가 설치·로그인돼 있어야 해요 (<code>claude auth status</code>).</p>
         <div className="action-bar">
-          <Link className="btn" to="/">콘텐츠 라이브러리 보기</Link>
-          <Link className="btn btn-ghost" to="/guide">이용 가이드</Link>
+          <Link className="btn" to="/guide">이용 가이드</Link>
         </div>
       </div>
     </div>

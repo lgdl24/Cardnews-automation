@@ -93,8 +93,8 @@ function ProjectDetail({ id, index }: { id: string; index: Loadable<WebIndex> })
 
 function BackLink() {
   return (
-    <Link to="/" className="back-link">
-      ← 프로젝트 목록
+    <Link to="/studio" className="back-link">
+      ← 작업실
     </Link>
   );
 }
