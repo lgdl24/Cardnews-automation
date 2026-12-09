@@ -401,9 +401,12 @@ async function makeCard({ page, card, kind, cut, dir, pdir, office, reference, m
     const gen = generatedPath(r.out, cwd);
     const attempt = { try: t, sec: r.sec, exit: r.code };
     if (!gen) {
-      attempt.error = /capacity|usage limit/i.test(r.out) ? 'AI 사용량 초과(잠시 뒤 다시)' : r.code === -1 ? 'Codex를 실행하지 못했어요' : '생성된 이미지가 없어요';
+      const limited = /capacity|usage limit/i.test(r.out);
+      attempt.error = limited ? 'AI 사용량 초과(잠시 뒤 다시)' : r.code === -1 ? 'Codex를 실행하지 못했어요' : '생성된 이미지가 없어요';
       record.tries.push(attempt);
       log(`  ${card.no}번 ${t}차: ${attempt.error}`);
+      // 사용량 초과는 다시 해도 같은 결과라 바로 멈춤 (run도 남은 장을 건너뜀)
+      if (limited) { record.usageLimit = true; break; }
       if (r.code === -1) break;
       continue;
     }
@@ -483,6 +486,15 @@ async function run(id, { only = null, staleOnly = false, tries = 3, log = consol
   fs.mkdirSync(dir, { recursive: true });
   const reportFile = path.join(dir, 'ai-card.json');
   const prev = fs.existsSync(reportFile) ? readJson(reportFile) : { cards: [] };
+  // 5장 세트는 한 번에 바뀌어야 함: 예전 세트가 있는데 일부만 실패하면 새 표지 + 예전 장이 섞이므로, 시작 전 상태로 되돌림
+  //   (--card N으로 한 장만 다시 만들 때는 해당 장만 바뀌는 게 의도라 제외.
+  //    처음 만드는 중이면 섞일 예전 세트가 없으니 성공한 장은 남겨 두고 다음에 나머지만 만듦)
+  //   AI 카드·최종 카드(output/png) 모두 보관: 아래 restoreOfficeTemplates가 최종 카드를 템플릿으로 바꿔 둠
+  const keep = (file) => ({ file, data: fs.existsSync(file) ? fs.readFileSync(file) : null });
+  const snapshot = office && !only && prev.cards.some((c) => c.ok) ? {
+    report: keep(reportFile),
+    files: targets.flatMap(([c]) => [path.join(dir, `card-${pad(c.no)}.png`), path.join(pdir, 'output', 'png', `card-${pad(c.no)}.png`)]).map(keep),
+  } : null;
   if (office && !freshRecord(pdir, cards[0], prev) && list[0][0].no !== cards[0].no) list.unshift(targets[0]);
   if (officePreviewOf(pdir)) restoreOfficeTemplates(pdir, prev);
   const input = loadInput(id);
@@ -520,9 +532,21 @@ async function run(id, { only = null, staleOnly = false, tries = 3, log = consol
       prev.cards = [...prev.cards.filter((c) => c.no !== result.no), result].sort((a, b) => a.no - b.no);
       fs.writeFileSync(reportFile + '.tmp', JSON.stringify({ product_id: id, made_at: new Date().toISOString(), lock: LOCK, cards: prev.cards }, null, 2) + '\n');
       fs.renameSync(reportFile + '.tmp', reportFile);
+      if (result.usageLimit) {
+        log('AI 사용량이 다 찼어요. 남은 장은 건너뛰어요. 잠시 뒤 다시 해 주세요.');
+        break;
+      }
     }
   } finally {
     await browser.close();
+  }
+  if (snapshot && (results.length < list.length || results.some((r) => !r.ok))) {
+    for (const { file, data } of [...snapshot.files, snapshot.report]) {
+      if (data) fs.writeFileSync(file, data);
+      else fs.rmSync(file, { force: true });
+    }
+    log('일부 장을 만들지 못해서 예전 카드 세트를 그대로 뒀어요.');
+    return { report: snapshot.report.data ? readJson(reportFile) : null, results, applied: { applied: [], stale: [] }, kept: true };
   }
   // 최종 카드(output/png)에 바로 넣음. 템플릿 출력은 output/ai-card/template-card-NN.png로 보관
   return { report: readJson(reportFile), results, applied: apply() };

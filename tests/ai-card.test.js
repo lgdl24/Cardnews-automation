@@ -32,6 +32,24 @@ test('닥터멜락신 참고: 폴더가 있고 묶음이 실무거나 미정이�
   assert.equal(brandSeries(dir, env), false, '브랜드 URL은 브랜드 무드');
 });
 
+test('참고 이미지 기본 폴더: 5장 세트 판단(brandSeries)과 같은 폴더 규칙으로 찾음', () => {
+  const refs = fs.mkdtempSync(path.join(os.tmpdir(), 'refs-default-'));
+  fs.writeFileSync(path.join(refs, 'reel-DfzDROCPWGT.png'), 'x');
+  const previous = process.env.AI_STYLE_REFS;
+  try {
+    process.env.AI_STYLE_REFS = refs;
+    assert.equal(styleRefOf('office-1'), path.join(refs, 'reel-DfzDROCPWGT.png'), '폴더를 따로 넘기지 않아도 찾음');
+    process.env.AI_STYLE_REFS = 'off';
+    assert.equal(styleRefOf('office-1'), null, "'off'면 끔");
+    delete process.env.AI_STYLE_REFS;
+    const dir = styleRefsDir();
+    const expected = dir && fs.existsSync(path.join(dir, 'reel-DfzDROCPWGT.png')) ? path.join(dir, 'reel-DfzDROCPWGT.png') : null;
+    assert.equal(styleRefOf('office-1'), expected, '환경변수가 없으면 기본 폴더(~/cardnews-refs/drmelaxin)');
+  } finally {
+    process.env.AI_STYLE_REFS = previous;
+  }
+});
+
 test('닥터멜락신 참고 요청문: 첨부 순서·꽉 찬 실사 장면·승인 문구만', () => {
   const p = buildStylePrompt('office-2', { title: '보라빛으로\n화사하게' }, true, true);
   assert.match(p, /Attachment 1 is the locked product photo\. Attachment 2 is the brand style reference\. Attachment 3 is the cover/);
