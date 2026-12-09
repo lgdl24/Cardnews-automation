@@ -21,6 +21,12 @@ export class DataError extends Error {
 // 같은 파일은 한 번만 받는다 (탭을 오가도 다시 요청하지 않음)
 const cache = new Map<string, Promise<unknown>>();
 
+export function invalidateProductData(id: string) {
+  cache.delete('index.json');
+  cache.delete(`projects/${encodeURIComponent(id)}/project.json`);
+  cache.delete(`projects/${encodeURIComponent(id)}/timeline.json`);
+}
+
 async function fetchJson<T>(rel: string): Promise<T> {
   const res = await fetch(dataUrl(rel));
   if (!res.ok) throw new DataError(`${rel}을(를) 불러오지 못했어요 (HTTP ${res.status})`, res.status);

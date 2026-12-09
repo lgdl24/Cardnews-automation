@@ -2,7 +2,7 @@
 // 입력 확인 → 구성안 작업 → 구성안 검토(승인/수정 요청) → 문구·출력 작업 → 카드 검토(최종 승인/수정 요청) → 결과 보기 웹에 내보내기
 // 작업이 도는 동안 2초마다 상태를 다시 불러옴. 실행은 이 컴퓨터의 Claude Code. 진행 표시는 서버가 준 실제 단계·시각만 씀
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import {
   JOB_LABEL, aiBgUrl, aiCardUrl, brandShotUrl, describeProgress, imageUrl, pngUrl, studioFetch, usePolling, useStudioStatus,
   type ProductDetail, type Report, type RevisionType, type StudioJob,
@@ -15,6 +15,7 @@ import { ErrorState, Loading } from '../../components/StateView';
 import { Icon } from '../../components/Icon';
 import { ClaudeStatus, StudioOff } from './StudioCommon';
 import { PublishPanel } from './PublishPanel';
+import { DeleteProductDialog } from './DeleteProductDialog';
 import './studio.css';
 
 export function StudioProductPage() {
@@ -39,6 +40,7 @@ function useNow(active: boolean) {
 }
 
 function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: RevisionType[] }) {
+  const navigate = useNavigate();
   const { status } = useStudioStatus();
   const index = useIndex();
   const labels = index.status === 'ready' ? index.data.labels : undefined;
@@ -48,6 +50,7 @@ function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: Revis
     (d) => (d && (d.actions.running || d.ai_card?.running || d.ai_bg?.running) ? 2000 : null),
   );
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   // 수정 요청 폼: 열림 여부와 시작 값 (실패한 수정 요청을 다시 보낼 때 이전 내용으로 채움)
   const [revision, setRevision] = useState<RevisionDraft | null>(null);
@@ -116,8 +119,12 @@ function StudioProduct({ id, revisionTypes }: { id: string; revisionTypes: Revis
           <h1 className="page-title">{p.name}</h1>
           <p className="page-desc">{[p.brand, p.id].filter(Boolean).join(' · ')}</p>
         </div>
-        <span className={`pill pill-${ws.tone}`}>{ws.label}</span>
+        <div className="product-detail-actions">
+          <span className={`pill pill-${ws.tone}`}>{ws.label}</span>
+          <button type="button" className="btn btn-small product-delete-button" disabled={busy} onClick={() => setDeleting(true)}>제품 삭제</button>
+        </div>
       </header>
+      {deleting && <DeleteProductDialog product={p} onClose={() => setDeleting(false)} onDeleted={() => navigate('/studio', { replace: true })} />}
 
       <Stepper states={steps} />
 

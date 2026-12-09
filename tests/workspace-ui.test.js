@@ -323,6 +323,37 @@ test('studio filters reveal review work and selected cards expose evidence; fail
  assert.equal(await page.getByRole('textbox',{name:'요청 내용'}).inputValue(),'제목을 더 짧게');
  await page.getByLabel('화면 테마').selectOption('dark');await page.setViewportSize({width:390,height:900});await noOverflow(page);await capture(page,'studio-review-mobile-dark');
 });
+test('제품 삭제는 목록과 상세에서 확인을 받아 실행하고 삭제 후 목록을 갱신해요', async t => {
+ const items=[{...product,id:'delete-list',name:'목록 삭제 제품'},{...product,id:'delete-detail',name:'상세 삭제 제품'}];
+ let attempts=0;
+ const page=await open(t,'/studio',{width:320,scheme:'dark',studio:async route=>{
+  const req=route.request();const url=new URL(req.url()).pathname;
+  if(req.method()==='DELETE'){
+   attempts++;
+   if(attempts===1)return route.fulfill({status:409,json:{error:'시험용 게시 작업 중'}});
+   const id=url.split('/').at(-1);items.splice(items.findIndex(p=>p.id===id),1);
+   return route.fulfill({json:{id,deleted:true}});
+  }
+  if(url.endsWith('/products'))return route.fulfill({json:{products:items}});
+  if(items.some(p=>url.endsWith('/products/'+p.id)))return route.fulfill({json:items.find(p=>url.endsWith('/products/'+p.id))});
+  return studioMock(route);
+ }});
+ await page.getByRole('button',{name:'목록 삭제 제품 삭제',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'제품을 삭제할까요?'});
+ await dialog.getByRole('button',{name:'취소',exact:true}).click();
+ assert.equal(attempts,0);
+ await page.getByRole('button',{name:'목록 삭제 제품 삭제',exact:true}).click();
+ const confirm=dialog.getByRole('button',{name:'제품 영구 삭제'});
+ await confirm.hover();assert.ok(await controlContrast(confirm)>=4.5);
+ await confirm.click();await dialog.getByRole('alert').getByText('시험용 게시 작업 중').waitFor();
+ await confirm.click();await page.getByRole('button',{name:'목록 삭제 제품 삭제',exact:true}).waitFor({state:'hidden'});
+ await page.getByRole('link',{name:/상세 삭제 제품/}).click();
+ await page.getByRole('button',{name:'제품 삭제',exact:true}).click();
+ await dialog.getByRole('button',{name:'제품 영구 삭제'}).click();
+ await page.getByText('아직 만든 제품이 없어요').waitFor();
+ assert.equal(attempts,3);
+ await noOverflow(page);
+});
 test('form validates file sizes and required defaults, and protects unsaved input',async t=>{
  const page=await open(t,'/studio/new',{width:390,studio:studioMock});
  // All required choices shown on screen must have a non-empty value in React state.

@@ -1,5 +1,6 @@
 // S1 작업실 (웹 모드 · 로컬 실행) — 담당 이규동
 // 로컬 제작 API(npm run studio)가 켜져 있을 때만 쓸 수 있음. 제품 목록: 대표 카드·상태·이어서 할 일
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Icon } from '../../components/Icon';
 import { pngUrl, studioFetch, usePolling, useStudioStatus, type ProductSummary } from '../../studio/api';
@@ -7,6 +8,7 @@ import { workStatus, type WorkStatus } from '../../studio/status';
 import { formatDateTime } from '../../data/format';
 import { EmptyState, ErrorState, Loading } from '../../components/StateView';
 import { StudioOff, ClaudeStatus } from './StudioCommon';
+import { DeleteProductDialog } from './DeleteProductDialog';
 import './studio.css';
 
 export function StudioHomePage() {
@@ -33,6 +35,8 @@ function StudioHome() {
     setParams((prev) => { const p = new URLSearchParams(prev); if (value && value !== 'all') p.set(key, value); else p.delete(key); return p; }, { replace: true });
   const { status } = useStudioStatus();
   const list = usePolling(() => studioFetch<{ products: ProductSummary[] }>('/products'), [], (d) => (d && d.products.some((p) => p.running || p.queued) ? 2000 : 8000));
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const deleteTarget = list.data?.products.find((p) => p.id === deleting);
 
   const products = (list.data?.products ?? []).map((p) => ({ p, s: workStatus(p) }));
   const count = (key: string) => (key === 'all' ? products.length : products.filter((x) => x.s.filter === key).length);
@@ -86,6 +90,7 @@ function StudioHome() {
             {visible.map(({ p, s }) => (
               <li key={p.id}>
                 <ProductTile p={p} s={s} />
+                <button type="button" className="btn btn-small product-delete-button" aria-label={`${p.name} 삭제`} onClick={() => setDeleting(p.id)}>제품 삭제</button>
               </li>
             ))}
           </ul>
@@ -96,6 +101,11 @@ function StudioHome() {
           </EmptyState>
         )}
       </section>
+      {deleteTarget && <DeleteProductDialog product={deleteTarget} onClose={() => setDeleting(null)} onDeleted={(id) => {
+        list.setData((previous) => previous && ({ products: previous.products.filter((p) => p.id !== id) }));
+        setDeleting(null);
+        list.refresh();
+      }} />}
     </div>
   );
 }

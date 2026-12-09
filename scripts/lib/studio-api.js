@@ -19,7 +19,9 @@ const { ROOT, readJson, parseInput, resolveDesign, designCatalog, moodInputOf } 
 const { loadForm, renderInputMd } = require('./input-form');
 const { summarize } = require('./analysis');
 const jobRunner = require('./job-runner');
-const { createPublisher } = require('./ig-publisher');
+const { createPublisher, STEPS } = require('./ig-publisher');
+const { createPublishLock } = require('./ig-publish-lock');
+const { removeProduct } = require('./product-delete');
 const igDeps = require('./ig-publish-deps');
 
 const API = '/api/studio';
@@ -291,7 +293,45 @@ function createStudio({
     publisher.recover(listIds());
     if (igSchedule) publisher.startTimer(listIds);
   }
-  let captionRunning = false;
+  let captionRunning = null;
+  const deletionLock = createPublishLock(productsDir);
+  const publishingStates = new Set(['requested', ...STEPS.map(([key]) => key)]);
+
+  function deletionBlocked(id) {
+    const dir = productDir(id);
+    if (jobStateOf(id) || aiRuns.get(id)?.running || bgRuns.get(id)?.running ||
+        captionRunning === id || fs.existsSync(path.join(dir, '.job.json'))) {
+      return '제작 또는 캡션 작업이 진행·대기 중이에요. 끝난 뒤 삭제해 주세요.';
+    }
+    const record = path.join(dir, 'output', 'instagram', 'ig-publish.json');
+    if (fs.existsSync(record)) {
+      const state = readJsonSafe(record);
+      if (!state || !Array.isArray(state.published) || !Array.isArray(state.history)) return '인스타 게시 기록을 읽을 수 없어요.';
+      if (publishingStates.has(state.current?.state) || state.schedule?.state === 'running') return '인스타 게시 중에는 삭제할 수 없어요.';
+      if (state.current?.state === 'unknown' || state.schedule?.state === 'unknown') return '인스타 게시 여부를 먼저 확인해 주세요.';
+      if (state.schedule?.state === 'scheduled') return '인스타 게시 예약을 먼저 취소해 주세요.';
+    }
+    return null;
+  }
+
+  function deleteProduct(id) {
+    // 게시·예약은 별도 프로세스에서도 실행하므로 같은 디스크 잠금을 사용해요.
+    return deletionLock.sync('delete-product', id, () => {
+      requireProduct(id);
+      if (!fs.lstatSync(productDir(id)).isDirectory()) throw new HttpError(409, '실제 제품 폴더만 삭제할 수 있어요.');
+      const reason = deletionBlocked(id);
+      if (reason) throw new HttpError(409, reason);
+      removeProduct({ id, productDir: productDir(id), reportsDir, exportConfigFile, webIndexFile });
+      lastJobs.delete(id);
+      cautionFixes.delete(id);
+      aiRuns.delete(id);
+      bgRuns.delete(id);
+      cache.delete(`check:${id}`);
+      cache.delete(`validate:${id}`);
+      if (current?.product_id === id) current = null;
+      return { id, deleted: true };
+    });
+  }
 
   // 같은 파일이면 다시 검사하지 않음 (진행 중 화면이 자주 새로 고침)
   const cache = new Map();
@@ -396,6 +436,7 @@ function createStudio({
       ...(officeAttention ? { office_attention: officeAttention } : {}),
       last_job: lastFinish ? { kind: lastFinish.kind || null, ok: Boolean(lastFinish.ok), error_code: lastFinish.error_code || null, ts: lastFinish.ts } : null,
       instagram: publisher.summary(id),
+      delete_blocked: deletionBlocked(id),
     };
   }
 
@@ -1036,6 +1077,7 @@ function createStudio({
     if (parts[0] === 'products' && parts[1]) {
       const id = requireProduct(parts[1]);
       if (method === 'GET' && parts.length === 2) return send(res, 200, productDetail(id));
+      if (method === 'DELETE' && parts.length === 2) return send(res, 200, deleteProduct(id));
 
       if (method === 'GET' && parts[2] === 'files' && parts.length === 5) {
         const [, , , folder, file] = parts;
@@ -1201,7 +1243,7 @@ function createStudio({
           const data = readJsonSafe(path.join(dir, 'cards.json'));
           if (data?.stage !== 'approved') throw new HttpError(409, '카드를 최종 승인한 뒤 캡션을 작성해 주세요');
           if (captionRunning) throw new HttpError(409, '캡션을 작성하고 있어요. 잠시 뒤 다시 확인해 주세요');
-          captionRunning = true;
+          captionRunning = id;
           try {
             const { generateCaption, askClaude } = require('./ig-caption-writer');
             await (captionFn || generateCaption)({
@@ -1216,7 +1258,7 @@ function createStudio({
           } catch (e) {
             throw new HttpError(422, e.message);
           } finally {
-            captionRunning = false;
+            captionRunning = null;
           }
         }
         if (forwardInstagram) {
